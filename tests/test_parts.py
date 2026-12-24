@@ -42,6 +42,14 @@ def test_ids_are_found_in_nested_replies():
     assert {("order", "22"), ("shop", "7"), ("book", "abc")} <= found
 
 
+def test_ids_are_found_deep_inside_a_request_body():
+    api = ApiMap.from_spec(SPEC)
+    endpoint, _ = api.match("GET", "/v1/users/me")
+    body = {"filter": {"order_ids": [4, 5]}, "items": [{"shopId": "7"}], "note": "hi"}
+    refs = in_request(api, endpoint, {}, [], body)
+    assert [(r.type, r.value) for r in refs] == [("order", "4"), ("order", "5"), ("shop", "7")]
+
+
 def test_masked_values_identify_nobody():
     assert facts_in({"phone": "******1234", "pan": "XXXXX1234X"}) == []
 

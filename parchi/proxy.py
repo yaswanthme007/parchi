@@ -45,6 +45,26 @@ MESSAGES = {
 }
 
 
+def _no_repeats(pairs: list[tuple[str, object]]) -> dict:
+    """Parsers disagree on which of two equal keys counts, so a body with both could mean two things."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("repeated key")
+    return out
+
+
+def read_body(raw: bytes, content_type: str):
+    """The body as data, whatever the client calls it. Some apps ignore the content type too."""
+    if not raw:
+        return None
+    if "x-www-form-urlencoded" in content_type:
+        pairs = parse_qsl(raw.decode("utf-8", "replace"), keep_blank_values=True)
+        return {name: [v for n, v in pairs if n == name] for name, _ in pairs}
+    if "json" in content_type or raw.lstrip()[:1] in (b"{", b"["):
+        return json.loads(raw, object_pairs_hook=_no_repeats)
+    return None
+
+
 class Proxy:
     def __init__(
         self, settings: Settings, engine: Engine, log: EventLog, client: httpx.AsyncClient, tracer: Tracer | None = None
@@ -95,12 +115,10 @@ class Proxy:
             raw += chunk
             if len(raw) > self.settings.max_body:
                 return JSONResponse({"detail": "Request is too large."}, 413)
-        body = None
-        if raw and "json" in request.headers.get("content-type", ""):
-            try:
-                body = json.loads(raw)
-            except ValueError:
-                return JSONResponse({"detail": "Request body is not valid JSON."}, 400)
+        try:
+            body = read_body(raw, request.headers.get("content-type", ""))
+        except ValueError:
+            return JSONResponse({"detail": "Request body could not be read."}, 400)
 
         headers = [(k, v) for k, v in request.headers.items() if k not in HOP]
         waited = 0.0

@@ -529,8 +529,8 @@ class Engine:
 
     async def open_call(self, claimed: Caller, method: str, path: str, query, body) -> Call:
         endpoint, params = self.api.match(method, path)
-        body = body if isinstance(body, dict) else None
         refs = in_request(self.api, endpoint, params, query, body)
+        body = body if isinstance(body, dict) else None
         caller, ended, risk = await self._state(claimed)
         return Call(caller, endpoint, refs, body, claimed, ended=ended, risk=risk)
 

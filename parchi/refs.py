@@ -9,6 +9,7 @@ from .names import hard_to_guess, ref_type, resource_of, snake
 from .openapi import ApiMap, Endpoint
 
 MAX_ISSUED = 500
+MAX_REFS = 200
 PERSONAL = set(STRONG.values())  # types whose value is itself personal data
 
 
@@ -50,6 +51,24 @@ def _field_ref(where: str, field: str, value, api: ApiMap, segments: list[str]) 
     return None
 
 
+def _from_body(node, name: str, depth: int, api: ApiMap, segments: list[str], refs: list[Ref]) -> None:
+    """IDs anywhere in a JSON body, including nested objects and lists such as record_ids."""
+    if depth > 4 or len(refs) >= MAX_REFS:
+        return
+    if isinstance(node, dict):
+        for key, value in node.items():
+            _from_body(value, str(key), depth + 1, api, segments, refs)
+    elif isinstance(node, list):
+        field = snake(name)
+        single = field[:-1] if field == "ids" or field.endswith("_ids") else field
+        for value in node:
+            _from_body(value, single, depth + 1, api, segments, refs)
+    elif name:
+        ref = _field_ref("body", name, node, api, segments)
+        if ref:
+            refs.append(ref)
+
+
 def in_request(api: ApiMap, endpoint: Endpoint, params: dict, query, body) -> list[Ref]:
     refs = []
     segments = list(endpoint.segments)
@@ -60,11 +79,7 @@ def in_request(api: ApiMap, endpoint: Endpoint, params: dict, query, body) -> li
         ref = _field_ref("query", name, value, api, segments)
         if ref:
             refs.append(ref)
-    if isinstance(body, dict):
-        for name, value in body.items():
-            ref = _field_ref("body", name, value, api, segments)
-            if ref:
-                refs.append(ref)
+    _from_body(body, "", 0, api, segments, refs)
     return refs
 
 
