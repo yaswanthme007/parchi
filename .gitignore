@@ -1,0 +1,13 @@
+STATUS.md
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+web/dist/
+*.db
+*.db-*
+.env
+.pytest_cache/
+.ruff_cache/
+traces/
+.claude/

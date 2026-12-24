@@ -1,0 +1,245 @@
+"""Learns what normal looks like from observe-mode traces.
+
+    python -m parchi.learn traces/portal.jsonl --out profile
+
+Writes rules.json (readable, editable) and sequence.npz (the GRU). Needs PyTorch,
+which the running guard does not.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from .profile import Profile
+
+MIN_PEOPLE = 3
+MIN_CALLS = 20
+ALWAYS = 0.995
+
+
+def read_traces(paths: list[str]) -> list[dict]:
+    rows = []
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            rows += [json.loads(line) for line in f if line.strip()]
+    return rows
+
+
+def ok(row: dict) -> bool:
+    return 200 <= row["status"] < 300
+
+
+def learn_rules(rows: list[dict]) -> Profile:
+    calls: dict[tuple, dict] = defaultdict(lambda: {"n": 0, "others": 0, "people": set()})
+    replies: dict[str, dict] = defaultdict(lambda: {"n": 0, "blank": 0, "readers": defaultdict(set)})
+    typed: dict[str, dict] = defaultdict(lambda: {"n": 0, "none": 0, "people": set()})
+    for row in rows:
+        if not ok(row) or not row["refs"]:
+            continue
+        c = calls[(row["role"], row["endpoint"])]
+        c["n"] += 1
+        c["people"].add(row["who"])
+        c["others"] += row["reply"] == "foreign" or any(r["slip"] == "listed" for r in row["refs"])
+        if not row["write"]:
+            e = replies[row["endpoint"]]
+            e["n"] += 1
+            e["blank"] += row["reply"] in ("none", None)
+            for r in row["refs"]:
+                e["readers"][r["id"]].add(row["who"])
+        for r in row["refs"]:
+            if not r["spot"].startswith("path."):
+                t = typed[f"{row['endpoint']}|{r['spot']}"]
+                t["n"] += 1
+                t["none"] += r["slip"] == "none"
+                t["people"].add(row["who"])
+
+    custodians = sorted(
+        f"{role}|{endpoint}"
+        for (role, endpoint), c in calls.items()
+        if c["n"] >= MIN_CALLS and len(c["people"]) >= MIN_PEOPLE and c["others"] / c["n"] >= 0.5
+    )
+    # Public means: names nobody, and many different people open the same object.
+    public = sorted(
+        endpoint
+        for endpoint, e in replies.items()
+        if e["n"] >= MIN_CALLS
+        and e["blank"] / e["n"] >= 0.95
+        and np.mean([len(people) for people in e["readers"].values()]) >= MIN_PEOPLE
+    )
+    free = sorted(
+        spot
+        for spot, t in typed.items()
+        if t["n"] >= MIN_PEOPLE and len(t["people"]) >= MIN_PEOPLE and t["none"] / t["n"] >= 0.5
+    )
+    profile = Profile(custodians=custodians, public=public, free_input=free)
+    profile.order = learn_order(rows)
+    profile.once = learn_once(rows, set(free))
+    profile.failures = learn_failures(rows)
+    profile.trained_on = {
+        "requests": len(rows),
+        "sessions": len({r["session"] for r in rows}),
+        "people": len({r["who"] for r in rows}),
+    }
+    return profile
+
+
+def learn_order(rows: list[dict]) -> list[dict]:
+    """Steps that always came first for the same object."""
+    done: dict[tuple, set] = defaultdict(set)
+    total: Counter = Counter()
+    before: dict[tuple, Counter] = defaultdict(Counter)
+    for row in rows:
+        if not row["write"] or not ok(row):
+            continue
+        for ref in row["refs"]:
+            key = (ref["type"], ref["id"])
+            target = (row["endpoint"], ref["type"])
+            total[target] += 1
+            before[target].update(done[key] - {row["endpoint"]})
+            done[key].add(row["endpoint"])
+    rules = []
+    for (endpoint, kind), n in total.items():
+        if n < MIN_CALLS:
+            continue
+        needs = [step for step, k in before[(endpoint, kind)].most_common() if k / n >= ALWAYS]
+        if needs:
+            # Latest step last seen is the most useful to name first.
+            needs.sort(key=lambda s: -len(before.get((s, kind), ())))
+            rules.append({"endpoint": endpoint, "object": kind, "needs": needs, "seen": n})
+    return rules
+
+
+def learn_once(rows: list[dict], free: set[str]) -> list[dict]:
+    """Body values that people had many chances to repeat, and never did."""
+    used: dict[tuple, Counter] = defaultdict(Counter)
+    for row in rows:
+        if row["write"] and ok(row):
+            for name, value in row["body"].items():
+                used[(row["endpoint"], name, row["who"])][value] += 1
+    chances: Counter = Counter()
+    repeats: Counter = Counter()
+    for (endpoint, name, _), values in used.items():
+        n = sum(values.values())
+        chances[(endpoint, name)] += n - 1
+        repeats[(endpoint, name)] += n - len(values)
+    return [
+        {"endpoint": endpoint, "field": f"body.{name}", "seen": chances[(endpoint, name)]}
+        for endpoint, name in sorted(chances)
+        if chances[(endpoint, name)] >= MIN_CALLS
+        and repeats[(endpoint, name)] == 0
+        and f"{endpoint}|body.{name}" not in free
+    ]
+
+
+def learn_failures(rows: list[dict]) -> list[dict]:
+    """How many wrong tries normal people make before they succeed or stop."""
+    streak: Counter = Counter()
+    worst: Counter = Counter()
+    failed: Counter = Counter()
+    last: dict[tuple, float] = {}
+    for row in rows:
+        if not row["write"] or row["role"] == "visitor":
+            continue
+        key = (row["endpoint"], row["who"])
+        if ok(row) or row["t"] - last.get(key, 0) > 600:
+            streak[key] = 0
+        last[key] = row["t"]
+        if 400 <= row["status"] < 500 and row["status"] != 401:
+            streak[key] += 1
+            failed[row["endpoint"]] += 1
+            worst[row["endpoint"]] = max(worst[row["endpoint"]], streak[key])
+    return [{"endpoint": e, "limit": max(5, 2 * worst[e] + 1), "seen": n} for e, n in sorted(failed.items()) if n >= 5]
+
+
+def sessions_of(rows: list[dict]) -> list[list[str]]:
+    grouped: dict[str, list[str]] = {}
+    for row in rows:
+        if row["role"] == "visitor":
+            continue
+        steps = grouped.setdefault(row["session"], ["role:" + row["role"]])
+        steps.append(f"{row['endpoint']} {'ok' if ok(row) else 'fail'}")
+    return [s for s in grouped.values() if len(s) > 2]
+
+
+def train_sequence(rows: list[dict], epochs: int = 60, seed: int = 7) -> tuple[dict, dict]:
+    import torch
+    from torch import nn
+
+    torch.manual_seed(seed)
+    torch.set_num_threads(4)
+    sessions = sessions_of(rows)
+    order = np.random.default_rng(seed).permutation(len(sessions))
+    held = [sessions[i] for i in order[: len(sessions) // 5]]
+    train = [sessions[i] for i in order[len(sessions) // 5 :]]
+    names = ["<unknown>"] + sorted({s for session in train for s in session})
+    index = {name: i for i, name in enumerate(names)}
+
+    def batch(items: list[list[str]]):
+        width = max(map(len, items))
+        x = torch.full((len(items), width), -1)
+        for i, item in enumerate(items):
+            x[i, : len(item)] = torch.tensor([index.get(s, 0) for s in item])
+        return x
+
+    embed, gru, out = nn.Embedding(len(names), 16), nn.GRU(16, 32, batch_first=True), nn.Linear(32, len(names))
+    params = [*embed.parameters(), *gru.parameters(), *out.parameters()]
+    optimiser = torch.optim.Adam(params, lr=1e-2, weight_decay=1e-5)
+
+    def losses(x):
+        hidden, _ = gru(embed(x[:, :-1].clamp(min=0)))
+        return nn.functional.cross_entropy(out(hidden).transpose(1, 2), x[:, 1:], ignore_index=-1, reduction="none")
+
+    data = batch(train)
+    for _ in range(epochs):
+        for part in torch.randperm(len(data)).split(64):
+            x = data[part]
+            loss = losses(x).sum() / (x[:, 1:] >= 0).sum()
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+
+    with torch.no_grad():
+        x = batch(held)
+        scores = losses(x)[x[:, 1:] > 0].numpy()
+    arrays = {
+        "vocab": np.array(names),
+        # Loud enough to matter: about one normal step in a thousand goes above this.
+        "threshold": np.float64(np.quantile(scores, 0.999)),
+        "embed": embed.weight.detach().numpy(),
+        "w_input": gru.weight_ih_l0.detach().numpy(),
+        "w_hidden": gru.weight_hh_l0.detach().numpy(),
+        "b_input": gru.bias_ih_l0.detach().numpy(),
+        "b_hidden": gru.bias_hh_l0.detach().numpy(),
+        "w_out": out.weight.detach().numpy(),
+        "b_out": out.bias.detach().numpy(),
+    }
+    report = {
+        "steps_known": len(names) - 1,
+        "held_out_loss": round(float(scores.mean()), 3),
+        "held_out_sessions": len(held),
+        "threshold": round(float(arrays["threshold"]), 2),
+    }
+    return arrays, report
+
+
+def learn(paths: list[str], out: str) -> Profile:
+    rows = read_traces(paths)
+    profile = learn_rules(rows)
+    arrays, report = train_sequence(rows)
+    profile.trained_on["sequence"] = report
+    profile.save(out)
+    np.savez_compressed(Path(out) / "sequence.npz", **arrays)
+    return profile
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Learn normal behaviour from observe-mode traces.")
+    parser.add_argument("traces", nargs="+")
+    parser.add_argument("--out", default="profile")
+    args = parser.parse_args()
+    print(json.dumps(learn(args.traces, args.out).__dict__["trained_on"], indent=2))
