@@ -362,7 +362,7 @@ class Engine:
         for ref, via in call.listed:
             if reading.verdict != "foreign" or self._custodian(call):
                 continue
-            crowd = await self.store.size(f"crowd:{ref.type}:{ref.value}")
+            crowd = await self.store.size(f"crowd:{via}:{ref.type}:{ref.value}")
             audience = await self.store.size(f"audience:{via}")
             if crowd >= CROWD and crowd * 2 > audience:
                 await self._refuse(
@@ -401,15 +401,19 @@ class Engine:
         if not items:
             return
         readings = await self.identities.read_many(caller, [item for item, _ in items])
-        own, listed = [], []
+        own, listed, named = [], [], []
         for (_, ids), reading in zip(items, readings):
             (listed if reading.verdict == "foreign" else own).extend(ids)
+            if reading.verdict != "none":
+                named.extend(ids)
+        # How many different people this endpoint shows an owned item to, its owner included.
+        crowd = [f"crowd:{call.endpoint.name}:{t}:{v}" for t, v in dict.fromkeys(named)]
+        await self.store.add_many(crowd, caller.subject, self.settings.slip_ttl)
         await self._give(call, own, "own", caller)
-        if listed and not call.endpoint.method == "HEAD":
+        if listed:
             # A reply to a proven request may mention other people's objects; those are second-hand.
             fresh = [(t, v) for t, v in listed if (t, v) not in set(own)]
             await self._give(call, fresh, "listed", caller)
-            await self.store.add_many([f"crowd:{t}:{v}" for t, v in fresh], caller.subject, self.settings.slip_ttl)
         await self.store.add(f"audience:{call.endpoint.name}", caller.subject, self.settings.slip_ttl)
 
     async def _give(self, call: Call, ids: list[tuple[str, str]], strength: str, caller: Caller | None = None) -> None:

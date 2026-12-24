@@ -16,7 +16,7 @@ from bench import traffic
 from bench.setup import client_for, make
 from parchi.profile import Profile
 
-SEEDS = (101, 102, 103)  # training used seed 1
+SEEDS = (201, 202, 203)  # training used seed 1; 101-103 were used while fixing bugs
 OTP_ALLOWANCE = 10  # a guessing run counts as stopped if it got at most this many answers (0.1% of all codes)
 
 
@@ -63,9 +63,8 @@ async def score(name: str, seeds, normal: int, each: int) -> dict:
     waits: list[float] = []
     for seed in seeds:
         portal, guard, app = variant(name)
-        traffic.map_owners(portal)
         async with client_for(app) as client:
-            result = await traffic.run(client, portal.state.otps, seed, normal, each)
+            result = await traffic.run(client, portal, seed, normal, each)
         await guard.stop()
         waits += guard.proxy.timings
         by_session = defaultdict(list)
@@ -75,8 +74,10 @@ async def score(name: str, seeds, normal: int, each: int) -> dict:
                 tried[shot.label] += 1
                 leaked[shot.label] += shot.leaked
         for shots in by_session.values():
-            label = next((s.label for s in shots if s.label != "normal"), None)
-            if label:
+            if shots[0].session in result.attackers:
+                label = next((s.label for s in shots if s.label != "normal"), None)
+                if not label:  # stopped before the attack itself
+                    continue
                 through = sum(s.leaked for s in shots)
                 attacks[label] += 1
                 won[label] += through > (OTP_ALLOWANCE if label == "guess the OTP" else 0)
@@ -129,8 +130,9 @@ if __name__ == "__main__":
     report = asyncio.run(main(args.quick, args.only))
     for v in report["variants"]:
         print(
-            f"{v['name']:16} attacks stopped {v['attacks_stopped']:7.1%}   false blocks {v['false_blocks']}/{v['normal_requests']}"
-            f" ({v['false_block_rate']:.2%})   sessions hurt {v['sessions_hurt']}/{v['normal_sessions']}"
+            f"{v['name']:16} attacks stopped {v['attacks_stopped']:7.1%}"
+            f"   false blocks {v['false_blocks']}/{v['normal_requests']} ({v['false_block_rate']:.2%})"
+            f"   sessions hurt {v['sessions_hurt']}/{v['normal_sessions']}"
         )
         print("  succeeded:", {k: f"{a['succeeded']}/{a['attacks']}" for k, a in v["by_attack"].items()})
         if v["false_block_reasons"]:

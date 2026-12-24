@@ -11,8 +11,9 @@ import random
 from dataclasses import dataclass, field
 
 import httpx
+from sqlalchemy import select
 
-from demo.data import CITIZENS, CLERKS, PASSWORD, person
+from demo.data import CITIZENS, CLERKS, PASSWORD, person, records, shares
 
 
 @dataclass
@@ -28,6 +29,10 @@ class Shot:
 class Result:
     shots: list[Shot] = field(default_factory=list)
     sessions: int = 0
+    attackers: set[int] = field(default_factory=set)
+    own: dict[int, list[int]] = field(default_factory=dict)  # citizen -> their records
+    shared: dict[int, list[int]] = field(default_factory=dict)  # citizen -> records shared with them
+    used_codes: set[int] = field(default_factory=set)
 
 
 class Visitor:
@@ -112,11 +117,8 @@ async def normal_citizen(v: Visitor) -> None:
                 )
 
 
-OWN: dict[int, list[int]] = {}
-
-
 def own_record(v: Visitor) -> int:
-    return v.rng.choice(OWN[v.who["citizen_id"]])
+    return v.rng.choice(v.result.own[v.who["citizen_id"]])
 
 
 async def apply(v: Visitor) -> None:
@@ -131,20 +133,17 @@ async def apply(v: Visitor) -> None:
     for title in rng.sample(["Photo", "Address proof", "Form"], rng.randint(1, 2)):
         await v.go("POST", base + "/documents", body={"title": title})
     codes = v.__dict__.setdefault("codes", [f"RELIEF{v.n + 1:02d}{c}" for c in "ABC"])
-    if codes and v.n not in USED and rng.random() < 0.45:
+    if codes and v.n not in v.result.used_codes and rng.random() < 0.45:
         await v.go("POST", base + "/waiver", body={"code": codes.pop(0)})
         if codes and rng.random() < 0.4:
             await v.go("POST", base + "/waiver", body={"code": codes.pop(0)})
-        USED.add(v.n)
+        v.result.used_codes.add(v.n)
     if rng.random() < 0.3:
         await v.go("GET", base)
     await v.go("POST", base + "/pay")
     await v.go("POST", base + "/confirm")
     if rng.random() < 0.08:
         await v.go("POST", base + "/confirm", detail="double click")
-
-
-USED: set[int] = set()
 
 
 async def normal_clerk(v: Visitor) -> None:
@@ -169,11 +168,8 @@ async def normal_clerk(v: Visitor) -> None:
 
 
 def not_mine(v: Visitor) -> int:
-    mine = set(OWN[v.who["citizen_id"]]) | set(SHARED.get(v.who["citizen_id"], ()))
-    return v.rng.choice([r for rows in OWN.values() for r in rows if r not in mine])
-
-
-SHARED: dict[int, list[int]] = {}
+    mine = set(v.result.own[v.who["citizen_id"]]) | set(v.result.shared.get(v.who["citizen_id"], ()))
+    return v.rng.choice([r for rows in v.result.own.values() for r in rows if r not in mine])
 
 
 async def warm_up(v: Visitor) -> None:
@@ -190,7 +186,7 @@ async def read_once(v: Visitor) -> None:
 async def read_many(v: Visitor) -> None:
     await warm_up(v)
     start = v.rng.randint(101, 200)
-    mine = set(OWN[v.who["citizen_id"]]) | set(SHARED.get(v.who["citizen_id"], ()))
+    mine = set(v.result.own[v.who["citizen_id"]]) | set(v.result.shared.get(v.who["citizen_id"], ()))
     for rid in range(start, start + 15):
         if rid not in mine:
             await v.go("GET", f"/api/records/{rid}", "read records in bulk")
@@ -211,6 +207,7 @@ async def change_other(v: Visitor) -> None:
 
 async def skip_payment(v: Visitor) -> None:
     await warm_up(v)
+    await v.go("GET", "/api/services")
     reply = await v.go("POST", "/api/applications", body={"service_id": 5})
     if reply.status_code < 300:
         base = f"/api/applications/{reply.json()['application_id']}"
@@ -220,6 +217,7 @@ async def skip_payment(v: Visitor) -> None:
 
 async def reuse_code(v: Visitor) -> None:
     await warm_up(v)
+    await v.go("GET", "/api/services")
     reply = await v.go("POST", "/api/applications", body={"service_id": 5})
     if reply.status_code < 300:
         base = f"/api/applications/{reply.json()['application_id']}"
@@ -239,37 +237,41 @@ async def guess_otp(v: Visitor) -> None:
         v.result.shots[-1].leaked = reply.status_code not in (401, 429)
 
 
+HONEST = 48  # people 0-47 are honest; the rest attack
 ATTACKS = [read_once, read_many, swap_pan, change_other, skip_payment, reuse_code, guess_otp]
 
 
-def map_owners(portal) -> None:
+def ownership(portal) -> tuple[dict, dict]:
     """Ground truth, straight from the portal's database."""
-    from sqlalchemy import select
-
-    from demo.data import records, shares
-
-    OWN.clear()
-    SHARED.clear()
-    USED.clear()
+    own: dict[int, list[int]] = {}
+    shared: dict[int, list[int]] = {}
     with portal.state.db.connect() as db:
         for row in db.execute(select(records.c.record_id, records.c.citizen_id)):
-            OWN.setdefault(row.citizen_id, []).append(row.record_id)
+            own.setdefault(row.citizen_id, []).append(row.record_id)
         for row in db.execute(select(shares)):
-            SHARED.setdefault(row.with_citizen_id, []).append(row.record_id)
+            shared.setdefault(row.with_citizen_id, []).append(row.record_id)
+    return own, shared
 
 
-async def run(client, otps: dict, seed: int, normal: int, attacks_each: int = 0) -> Result:
-    rng, result = random.Random(seed), Result()
+async def run(client, portal, seed: int, normal: int, attacks_each: int = 0, codes: bool = True) -> Result:
+    rng, otps = random.Random(seed), portal.state.otps
+    own, shared = ownership(portal)
+    result = Result(own=own, shared=shared, used_codes=set() if codes else set(range(CITIZENS)))
     plan = [("clerk", None) if rng.random() < 0.12 else ("citizen", None) for _ in range(normal)]
     plan += [("attack", a) for a in ATTACKS for _ in range(attacks_each)]
     rng.shuffle(plan)
     for role, attack in plan:
-        n = CITIZENS + rng.randrange(CLERKS) if role == "clerk" else rng.randrange(CITIZENS)
+        # Attackers use their own accounts, never an honest person's.
+        first, count = {"clerk": (CITIZENS, CLERKS), "citizen": (0, HONEST), "attack": (HONEST, CITIZENS - HONEST)}[
+            role
+        ]
+        n = first + rng.randrange(count)
         visitor = Visitor(client, n, rng, result, otps)
         if role == "clerk":
             await normal_clerk(visitor)
         elif role == "citizen":
             await normal_citizen(visitor)
         else:
+            result.attackers.add(visitor.session)
             await attack(visitor)
     return result

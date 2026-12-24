@@ -18,9 +18,8 @@ TRACE = "traces/portal.jsonl"
 async def watch(sessions: int) -> None:
     Path(TRACE).unlink(missing_ok=True)  # noqa: ASYNC240
     portal, guard = make("observe", profile="none", trace_path=TRACE)
-    traffic.map_owners(portal)
     async with client_for(guard.proxy_app(lifespan=False)) as client:
-        await traffic.run(client, portal.state.otps, seed=1, normal=sessions)
+        await traffic.run(client, portal, seed=1, normal=sessions)
     await guard.stop()
 
 

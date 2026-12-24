@@ -34,13 +34,22 @@ def suggest(endpoint: str, kind: str, evidence: dict | None = None) -> dict:
         advice = "Check the owner in the same query that loads the record."
     elif kind == "skipped_step":
         step = (evidence.get("missing") or ["the earlier step"])[0]
-        python = f"# {step} must have succeeded first\nif not {noun}.is_ready_for_this_step:\n    raise HTTPException(status_code=409)"
+        python = (
+            f"# {step} must have succeeded first\n"
+            f"if not {noun}.is_ready_for_this_step:\n    raise HTTPException(status_code=409)"
+        )
         node = f"// {step} must have succeeded first\nif (!{noun}.isReadyForThisStep) return res.sendStatus(409);"
         advice = f"Check on the server that this happened first: {step}."
     elif kind == "repeat_use":
         spot = str(evidence.get("field", "code")).split(".")[-1]
-        python = f"# UNIQUE ({spot}, user_id) in the database makes this safe under load\ndb.add(Used({spot}={spot}, user_id=current_user.id))\ndb.commit()"
-        node = f"// UNIQUE ({spot}, userId) in the database makes this safe under load\nawait Used.create({{ {spot}, userId: req.user.id }});"
+        python = (
+            f"# UNIQUE ({spot}, user_id) in the database makes this safe under load\n"
+            f"db.add(Used({spot}={spot}, user_id=current_user.id))\ndb.commit()"
+        )
+        node = (
+            f"// UNIQUE ({spot}, userId) in the database makes this safe under load\n"
+            f"await Used.create({{ {spot}, userId: req.user.id }});"
+        )
         advice = "Record each use, with a unique constraint in the database."
     else:
         python = "if attempts_in_last_10_minutes(current_user.id) >= 5:\n    raise HTTPException(status_code=429)"

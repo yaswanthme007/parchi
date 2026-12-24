@@ -9,6 +9,8 @@ _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 _VERSION = re.compile(r"^v\d+$")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 _HEX = re.compile(r"^[0-9a-f]{12,}$", re.I)
+# Words in a path that say what is done, not what it is done to.
+_ACTIONS = {"search", "list", "all", "latest", "recent", "find", "query", "filter", "export", "me", "mine", "self"}
 _PAN = re.compile(r"^[A-Z]{5}\d{4}[A-Z]$")
 
 
@@ -49,7 +51,7 @@ def hard_to_guess(value: str) -> bool:
 def resource_of(segments: list[str]) -> str:
     """The nearest real noun in a path, ignoring version markers and parameters."""
     for segment in reversed(segments):
-        if segment and not segment.startswith("{") and not is_version(segment):
+        if segment and not segment.startswith("{") and not is_version(segment) and segment.lower() not in _ACTIONS:
             return singular(snake(segment))
     return "object"
 
