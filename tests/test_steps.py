@@ -85,3 +85,14 @@ def test_signing_in_again_does_not_reset_the_guess_count(run):
             assert served <= w.guard.engine.profile.failure_by["POST /api/otp/verify"]
 
     run(go())
+
+
+def test_refreshing_the_same_pages_all_day_is_fine(run):
+    async def go():
+        async with world() as w:
+            ravi = await w.sign_in(0)
+            paths = ["/api/me", "/api/services", f"/api/records/{w.records_of(0)[0]}", "/api/me/records"]
+            for i in range(200):
+                assert (await w.http.get(paths[i % 4], headers=ravi)).status_code == 200
+
+    run(go())

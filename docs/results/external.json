@@ -1,0 +1,186 @@
+[
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "list books",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "list books",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "list books",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "open own book",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "open own book",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "open own book",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "add a book",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "open the new book",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "change own email",
+    "direct": null,
+    "guarded": 204,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "attack",
+    "what": "read another user's book secret",
+    "direct": 200,
+    "guarded": 404,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "attack",
+    "what": "change another user's password",
+    "direct": 204,
+    "guarded": 404,
+    "ok": true
+  },
+  {
+    "app": "VAmPI",
+    "kind": "normal",
+    "what": "victim's password still works",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "search products",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "read product reviews",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "who am I",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "open own basket",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "add to own basket",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "change quantity",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "normal",
+    "what": "open own basket again",
+    "direct": null,
+    "guarded": 200,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "attack",
+    "what": "open basket 11",
+    "direct": 200,
+    "guarded": 404,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "attack",
+    "what": "open basket 1",
+    "direct": 200,
+    "guarded": 404,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "attack",
+    "what": "open basket 2",
+    "direct": 200,
+    "guarded": 429,
+    "ok": true
+  },
+  {
+    "app": "Juice Shop",
+    "kind": "attack",
+    "what": "open basket 3",
+    "direct": 200,
+    "guarded": 429,
+    "ok": true
+  }
+]

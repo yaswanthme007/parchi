@@ -6,11 +6,13 @@ the store or the database.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
 import json
 import re
+import time
 from dataclasses import dataclass, field
 
 from .names import snake
@@ -179,6 +181,7 @@ class Identities:
     def __init__(self, store: Store, key: str) -> None:
         self._store = store
         self._key = key.encode()
+        self._recent: dict[tuple, float] = {}  # facts stored in the last hour, to skip repeat writes
 
     def digest(self, kind: str, value: str) -> str:
         return hmac.new(self._key, f"{kind}:{value}".encode(), hashlib.sha256).hexdigest()[:24]
@@ -189,15 +192,21 @@ class Identities:
         A value already claimed by someone else is not accepted, so putting a
         victim's phone number in your own profile does not make it yours.
         """
-        for fact in facts:
+        now = time.time()
+        todo = [f for f in dict.fromkeys(facts) if self._recent.get((subject, f.kind, f.value), 0) < now]
+        if len(self._recent) > 50_000:
+            self._recent.clear()
+
+        async def one(fact: Fact) -> None:
             digest = self.digest(fact.kind, fact.value)
-            if fact.kind == "name":  # names collide; keep per person only
-                await self._store.add(f"id:{subject}", digest, IDENTITY_TTL)
-                continue
-            owner = await self._store.claim(f"of:{digest}", subject, IDENTITY_TTL)
-            if owner == subject:
-                await self._store.add(f"id:{subject}", digest, IDENTITY_TTL)
+            if fact.kind != "name":  # names collide, so nobody can claim one
+                if await self._store.claim(f"of:{digest}", subject, IDENTITY_TTL) != subject:
+                    return
                 await self._store.add(f"kinds:{subject}", fact.kind, IDENTITY_TTL)
+            await self._store.add(f"id:{subject}", digest, IDENTITY_TTL)
+            self._recent[(subject, fact.kind, fact.value)] = now + 3600
+
+        await asyncio.gather(*(one(fact) for fact in todo))
 
     async def learn_claims(self, caller: Caller, token: str) -> None:
         facts = facts_in({**flatten(decode_claims(token)), "sub": caller.subject})
@@ -216,11 +225,14 @@ class Identities:
         groups = [facts_in(node) for node in nodes]
         if not any(groups):
             return [Reading() for _ in nodes]
-        own = await self._store.members(f"id:{caller.subject}")
-        kinds = await self._store.members(f"kinds:{caller.subject}")
         digests = {f: self.digest(f.kind, f.value) for group in groups for f in group}
         order = list(dict.fromkeys(digests.values()))
-        owners = dict(zip(order, await self._store.get_many([f"of:{d}" for d in order])))
+        own, kinds, found = await asyncio.gather(
+            self._store.members(f"id:{caller.subject}"),
+            self._store.members(f"kinds:{caller.subject}"),
+            self._store.get_many([f"of:{d}" for d in order]),
+        )
+        owners = dict(zip(order, found))
         return [self._judge(caller, group, digests, own, kinds, owners) for group in groups]
 
     async def read(self, caller: Caller, node) -> Reading:

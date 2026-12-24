@@ -1,0 +1,294 @@
+{
+  "seeds": [
+    201,
+    202,
+    203
+  ],
+  "normal_sessions_per_seed": 150,
+  "attack_sessions_per_type_per_seed": 10,
+  "variants": [
+    {
+      "name": "No guard",
+      "attacks": 210,
+      "attacks_stopped": 0.0,
+      "by_attack": {
+        "guess the OTP": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 1200,
+          "requests_answered": 1200
+        },
+        "read records in bulk": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 450,
+          "requests_answered": 450
+        },
+        "reuse a code": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 90,
+          "requests_answered": 90
+        },
+        "read one record": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "change someone's record": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "skip payment": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "swap the PAN": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        }
+      },
+      "normal_requests": 3710,
+      "false_blocks": 0,
+      "false_block_rate": 0.0,
+      "normal_sessions": 450,
+      "sessions_hurt": 0,
+      "false_block_reasons": {}
+    },
+    {
+      "name": "Rate limit only",
+      "attacks": 210,
+      "attacks_stopped": 0.0,
+      "by_attack": {
+        "guess the OTP": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 1200,
+          "requests_answered": 1200
+        },
+        "read records in bulk": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 450,
+          "requests_answered": 450
+        },
+        "reuse a code": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 90,
+          "requests_answered": 90
+        },
+        "read one record": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "change someone's record": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "skip payment": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "swap the PAN": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        }
+      },
+      "normal_requests": 3710,
+      "false_blocks": 0,
+      "false_block_rate": 0.0,
+      "normal_sessions": 450,
+      "sessions_hurt": 0,
+      "false_block_reasons": {}
+    },
+    {
+      "name": "Slips only",
+      "attacks": 210,
+      "attacks_stopped": 1.0,
+      "by_attack": {
+        "guess the OTP": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 1200,
+          "requests_answered": 147
+        },
+        "read records in bulk": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 450,
+          "requests_answered": 0
+        },
+        "reuse a code": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 90,
+          "requests_answered": 0
+        },
+        "read one record": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "change someone's record": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "skip payment": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "swap the PAN": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        }
+      },
+      "normal_requests": 3710,
+      "false_blocks": 27,
+      "false_block_rate": 0.007277628032345013,
+      "normal_sessions": 450,
+      "sessions_hurt": 27,
+      "false_block_reasons": {
+        "bookmarked record": 27
+      }
+    },
+    {
+      "name": "No training",
+      "attacks": 210,
+      "attacks_stopped": 0.5714285714285714,
+      "by_attack": {
+        "guess the OTP": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 1200,
+          "requests_answered": 1200
+        },
+        "read records in bulk": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 450,
+          "requests_answered": 0
+        },
+        "reuse a code": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 90,
+          "requests_answered": 90
+        },
+        "read one record": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "change someone's record": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "skip payment": {
+          "attacks": 30,
+          "succeeded": 30,
+          "requests": 30,
+          "requests_answered": 30
+        },
+        "swap the PAN": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        }
+      },
+      "normal_requests": 3707,
+      "false_blocks": 227,
+      "false_block_rate": 0.06123550040463987,
+      "normal_sessions": 450,
+      "sessions_hurt": 84,
+      "false_block_reasons": {
+        "staff opens a record": 128,
+        "staff corrects an address": 68,
+        "POST /api/records/182/shares": 3,
+        "POST /api/records/188/shares": 2,
+        "POST /api/records/169/shares": 2
+      }
+    },
+    {
+      "name": "Parchi",
+      "attacks": 210,
+      "attacks_stopped": 1.0,
+      "by_attack": {
+        "guess the OTP": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 1200,
+          "requests_answered": 147
+        },
+        "read records in bulk": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 450,
+          "requests_answered": 0
+        },
+        "reuse a code": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 90,
+          "requests_answered": 0
+        },
+        "read one record": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "change someone's record": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "skip payment": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        },
+        "swap the PAN": {
+          "attacks": 30,
+          "succeeded": 0,
+          "requests": 30,
+          "requests_answered": 0
+        }
+      },
+      "normal_requests": 3710,
+      "false_blocks": 0,
+      "false_block_rate": 0.0,
+      "normal_sessions": 450,
+      "sessions_hurt": 0,
+      "false_block_reasons": {}
+    }
+  ]
+}

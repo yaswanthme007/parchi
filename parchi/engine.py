@@ -5,6 +5,7 @@ A request passes `before`, goes to the app, then its reply passes `after`.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -77,8 +78,8 @@ class Call:
     refused: int | None = None  # HTTP status to answer with instead
     stop: bool = False  # set only in enforce mode
     reading: Reading | None = None
-    position: int = 0
-    history: list[str] = field(default_factory=list)
+    ended: bool = False
+    risk: float = 0.0  # when the request arrived
 
 
 # Runs a GET against the app with the caller's own credentials: path -> (status, json or None)
@@ -106,11 +107,15 @@ class Engine:
 
     async def who(self, caller: Caller) -> Caller:
         """Trust a token's claims only once the app has vouched for it."""
-        if not caller.signed_in:
-            return caller
-        if (await self.store.get_many([f"ok:{caller.session}"]))[0]:
-            return caller
-        return Caller("session:" + caller.session, caller.session, "user")
+        return (await self._state(caller))[0]
+
+    async def _state(self, caller: Caller) -> tuple[Caller, bool, float]:
+        """Everything known about this session, in one trip: who, ended or not, and risk."""
+        name = caller.session
+        ok, ended, risk = await self.store.get_many([f"ok:{name}", f"ended:{name}", f"risk:{name}"])
+        if caller.signed_in and not ok:
+            caller = Caller("session:" + name, name, "user")
+        return caller, bool(ended), self._decayed(risk)
 
     async def vouch(self, caller: Caller) -> None:
         await self.store.put_many({f"ok:{caller.session}": "1"}, self.settings.slip_ttl)
@@ -154,13 +159,13 @@ class Engine:
         return True
 
     async def _ended(self, call: Call) -> bool:
-        if (await self.store.get_many([f"ended:{call.caller.session}"]))[0]:
+        if call.ended:
             call.refused, call.stop = 401, self.mode == "enforce"
             return call.stop
         return False
 
     async def _too_risky(self, call: Call) -> bool:
-        if not call.refs or await self.risk(call.caller.session) < self.settings.throttle_at:
+        if not call.refs or call.risk < self.settings.throttle_at:
             return False
         call.refused, call.stop = 429, self.mode == "enforce"
         return call.stop
@@ -288,7 +293,8 @@ class Engine:
             await self._after_failure(call, status)
             await self._record_step(call, ok)
             return call
-        await self.store.drop(f"fails:{call.caller.subject}:{call.endpoint.name}")
+        if call.endpoint.name in self.profile.failure_by:
+            await self.store.drop(f"fails:{call.caller.subject}:{call.endpoint.name}")
         if body is not None:
             await self._learn_identity(call, body)
             if call.unproven or call.listed or self.mode == "observe":
@@ -297,9 +303,7 @@ class Engine:
         if self.mode != "observe" and call.endpoint.method in READS and (call.unproven or call.listed):
             trusted = await self._check_reply(call)
         if trusted and not call.stop:
-            if body is not None:
-                await self._issue(call, body)
-            await self._record_step(call, ok)
+            await asyncio.gather(self._issue(call, body), self._record_step(call, ok))
         return call
 
     async def _after_failure(self, call: Call, status: int) -> None:
@@ -312,7 +316,7 @@ class Engine:
             self._note(
                 call, "probe", ref, f"Asked for {ref.type} {ref.value}, which it was never given. The app said no."
             )
-            await self._add_risk(call, "probe")
+            await self._add_risk_once(call, "probe", ref)
 
     async def _check_reply(self, call: Call) -> bool:
         """Second piece of evidence: whose data is in the reply?"""
@@ -357,7 +361,7 @@ class Engine:
                     ref,
                     f"Opened {ref.type} {ref.value} without a slip. The reply does not say whose it is.",
                 )
-                await self._add_risk(call, "unclear_read")
+                await self._add_risk_once(call, "unclear_read", ref)
             return False
         for ref, via in call.listed:
             if reading.verdict != "foreign" or self._custodian(call):
@@ -407,19 +411,20 @@ class Engine:
             if reading.verdict != "none":
                 named.extend(ids)
         # How many different people this endpoint shows an owned item to, its owner included.
-        crowd = [f"crowd:{call.endpoint.name}:{t}:{v}" for t, v in dict.fromkeys(named)]
-        await self.store.add_many(crowd, caller.subject, self.settings.slip_ttl)
-        await self._give(call, own, "own", caller)
-        if listed:
-            # A reply to a proven request may mention other people's objects; those are second-hand.
-            fresh = [(t, v) for t, v in listed if (t, v) not in set(own)]
-            await self._give(call, fresh, "listed", caller)
-        await self.store.add(f"audience:{call.endpoint.name}", caller.subject, self.settings.slip_ttl)
+        endpoint, ttl = call.endpoint.name, self.settings.slip_ttl
+        crowd = [f"crowd:{endpoint}:{t}:{v}" for t, v in dict.fromkeys(named)]
+        # A reply to a proven request may mention other people's objects; those are second-hand.
+        fresh = [pair for pair in listed if pair not in set(own)]
+        await asyncio.gather(
+            self._give(call, own, "own", caller),
+            self._give(call, fresh, "listed", caller),
+            self.store.add_many([*crowd, f"audience:{endpoint}"], caller.subject, ttl),
+        )
 
     async def _give(self, call: Call, ids: list[tuple[str, str]], strength: str, caller: Caller | None = None) -> None:
         subject = (caller or call.caller).subject
         keys = [f"slip:{subject}:{t}:{v}" for t, v in dict.fromkeys(ids)]
-        if strength == "listed":  # never downgrade a real slip
+        if strength == "listed" and keys:  # never downgrade a real slip
             have = await self.store.get_many(keys)
             keys = [k for k, slip in zip(keys, have) if not (slip and slip.startswith("own|"))]
         await self.store.put_many({k: f"{strength}|{call.endpoint.name}" for k in keys}, self.settings.slip_ttl)
@@ -433,12 +438,10 @@ class Engine:
             return
         step = f"{name} {'ok' if ok else 'fail'}"
         session = call.caller.session
-        past = await self.store.tail(f"steps:{session}")
-        position = int(past[-1].split("|", 1)[0]) if past else 0
-        history = [p.split("|", 1)[1] for p in past]
+        position, history = await self.store.remember(f"steps:{session}", step, 24, 3600)
         score = self.sequence.surprise(session, call.caller.role, position, history, step)
-        await self.store.push(f"steps:{session}", f"{position + 1}|{step}", 24, 3600)
-        if score > self.sequence.threshold and self.sequence.token(step):
+        odd = score > self.sequence.threshold and self.sequence.token(step)
+        if odd and await self.store.incr(f"odd:{session}:{step}", 3600) == 1:
             self._note(
                 call,
                 "odd_sequence",
@@ -446,7 +449,9 @@ class Engine:
                 f"{name} is an unusual next step for this kind of user.",
                 {"surprise": round(score, 2), "usual_limit": round(self.sequence.threshold, 2)},
             )
-            await self._add_risk(call, "odd_sequence")
+            # The model only backs up other evidence. On its own it never slows anyone down.
+            if await self.risk(session) >= RISK["probe"]:
+                await self._add_risk(call, "odd_sequence")
 
     # ---- shared ----------------------------------------------------------
 
@@ -480,11 +485,18 @@ class Engine:
         )
 
     async def risk(self, session: str) -> float:
-        raw = (await self.store.get_many([f"risk:{session}"]))[0]
+        return self._decayed((await self.store.get_many([f"risk:{session}"]))[0])
+
+    def _decayed(self, raw: str | None) -> float:
         if not raw:
             return 0.0
         score, at = raw.split("|")
         return float(score) * 0.5 ** ((time.time() - float(at)) / self.settings.risk_half_life)
+
+    async def _add_risk_once(self, call: Call, kind: str, ref: Ref) -> None:
+        """Refreshing one page is not enumeration, so each object counts once per session."""
+        if await self.store.incr(f"counted:{call.caller.session}:{ref.type}:{ref.value}", 24 * 3600) == 1:
+            await self._add_risk(call, kind)
 
     async def _add_risk(self, call: Call, kind: str) -> None:
         session = call.caller.session
@@ -505,7 +517,8 @@ class Engine:
         endpoint, params = self.api.match(method, path)
         body = body if isinstance(body, dict) else None
         refs = in_request(self.api, endpoint, params, query, body)
-        return Call(await self.who(claimed), endpoint, refs, body, claimed)
+        caller, ended, risk = await self._state(claimed)
+        return Call(caller, endpoint, refs, body, claimed, ended=ended, risk=risk)
 
 
 def _at(call: Call, spot: str) -> str | None:

@@ -20,8 +20,7 @@ class Store(Protocol):
     async def members(self, key: str) -> set[str]: ...
     async def size(self, key: str) -> int: ...
     async def incr(self, key: str, ttl: int) -> int: ...
-    async def push(self, key: str, value: str, keep: int, ttl: int) -> None: ...
-    async def tail(self, key: str) -> list[str]: ...
+    async def remember(self, key: str, value: str, keep: int, ttl: int) -> tuple[int, list[str]]: ...
     async def clear(self) -> None: ...
 
 
@@ -87,13 +86,11 @@ class MemoryStore:
         self._data[key] = (expires, value)
         return value
 
-    async def push(self, key, value, keep, ttl):
-        items = list(self._read(key) or ())
-        items.append(value)
-        self._write(key, items[-keep:], ttl)
-
-    async def tail(self, key):
-        return list(self._read(key) or ())
+    async def remember(self, key, value, keep, ttl):
+        """Append a value; return how many came before it, and the most recent of those."""
+        count, past = self._read(key) or (0, [])
+        self._write(key, (count + 1, [*past, value][-keep:]), ttl)
+        return count, past
 
     async def clear(self):
         self._data.clear()
@@ -162,15 +159,17 @@ class RedisStore:
         pipe.incr(self._p + key)
         return (await self._run(pipe.execute()))[1]
 
-    async def push(self, key, value, keep, ttl):
-        pipe = self._r.pipeline(transaction=False)
-        pipe.rpush(self._p + key, value)
-        pipe.ltrim(self._p + key, -keep, -1)
-        pipe.expire(self._p + key, ttl)
-        await self._run(pipe.execute())
-
-    async def tail(self, key):
-        return await self._run(self._r.lrange(self._p + key, 0, -1))
+    async def remember(self, key, value, keep, ttl):
+        key = self._p + key
+        pipe = self._r.pipeline(transaction=True)
+        pipe.lrange(key, 0, -1)
+        pipe.rpush(key, value)
+        pipe.ltrim(key, -keep, -1)
+        pipe.expire(key, ttl)
+        pipe.incr(key + ":count")
+        pipe.expire(key + ":count", ttl)
+        done = await self._run(pipe.execute())
+        return done[4] - 1, done[0]
 
     async def clear(self):
         async for key in self._r.scan_iter(self._p + "*"):

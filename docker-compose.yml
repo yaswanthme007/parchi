@@ -1,0 +1,56 @@
+# The guard as it would run in front of a real API.
+#   docker compose up --build
+#   portal through the guard  http://localhost:8080
+#   console                   http://localhost:8090  (token: PARCHI_ADMIN_TOKEN)
+services:
+  portal:
+    build: .
+    command: uvicorn --factory demo.portal:create_app --host 0.0.0.0 --port 9000
+    environment:
+      PORTAL_DATABASE_URL: postgresql://parchi:parchi@db/portal
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9000/openapi.json')"]
+      interval: 3s
+      retries: 20
+
+  guard:
+    build: .
+    command: python -m parchi --host 0.0.0.0 --port 8080 --console-port 8090
+    environment:
+      PARCHI_UPSTREAM: http://portal:9000
+      PARCHI_OPENAPI: http://portal:9000/openapi.json
+      PARCHI_MODE: ${PARCHI_MODE:-enforce}
+      PARCHI_REDIS_URL: redis://redis:6379/0
+      PARCHI_DATABASE_URL: postgresql://parchi:parchi@db/parchi
+      PARCHI_ADMIN_TOKEN: ${PARCHI_ADMIN_TOKEN:-change-me}
+      PARCHI_HASH_KEY: ${PARCHI_HASH_KEY:-change-me-too}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8090:8090"
+    depends_on:
+      portal: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      db: { condition: service_healthy }
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 256mb --maxmemory-policy volatile-ttl
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: parchi
+      POSTGRES_PASSWORD: parchi
+      POSTGRES_DB: parchi
+    volumes:
+      - ./deploy/create-portal-db.sql:/docker-entrypoint-initdb.d/portal.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parchi -d portal"]
+      interval: 2s
+      retries: 30
