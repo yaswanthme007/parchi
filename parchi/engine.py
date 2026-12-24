@@ -25,7 +25,7 @@ from .identity import (
 )
 from .openapi import SELF_PATHS, ApiMap, Endpoint
 from .profile import Profile
-from .refs import Ref, in_request, issued_by
+from .refs import PERSONAL, Ref, in_request, issued_by
 from .sequence import SequenceModel
 from .store import Store
 
@@ -41,6 +41,7 @@ RISK = {
     "repeat_use": 15,  # an impatient double click looks the same
     "too_many_failures": 20,
     "probe": 12,
+    "kept_going": 10,  # still asking for unproven records after being slowed down
     "unclear_read": 6,
     "odd_sequence": 5,
 }
@@ -124,11 +125,13 @@ class Engine:
         if self.mode == "observe":
             await self._sort_refs(call)
             return call
-        if await self._ended(call) or await self._too_risky(call):
+        if self._ended(call):
             return call
         await self._sort_refs(call)
         if call.unproven and look and await self._introduce(call, look):
             await self._sort_refs(call)
+        if await self._too_risky(call):
+            return call
         if call.endpoint.method not in READS:
             await self._check_write(call, look)
             if not call.stop:
@@ -158,16 +161,18 @@ class Engine:
         call.caller = claimed
         return True
 
-    async def _ended(self, call: Call) -> bool:
+    def _ended(self, call: Call) -> bool:
         if call.ended:
             call.refused, call.stop = 401, self.mode == "enforce"
             return call.stop
         return False
 
     async def _too_risky(self, call: Call) -> bool:
-        if not call.refs or call.risk < self.settings.throttle_at:
+        """Slow a suspicious session down. Anything it holds a slip for still opens."""
+        if not call.unproven or call.risk < self.settings.throttle_at:
             return False
         call.refused, call.stop = 429, self.mode == "enforce"
+        await self._add_risk(call, "kept_going")
         return call.stop
 
     async def _sort_refs(self, call: Call) -> None:
@@ -183,8 +188,8 @@ class Engine:
             pending.append(ref)
         if not pending:
             return
-        keys = [f"slip:{caller.subject}:{r.type}:{r.value}" for r in pending]
-        keys += [f"slip:{caller.subject}:*:{r.value}" for r in pending]
+        keys = [self._slip(caller.subject, r.type, r.value) for r in pending]
+        keys += [self._slip(caller.subject, "*", r.value) for r in pending]
         found = await self.store.get_many(keys)
         for i, ref in enumerate(pending):
             slip = found[i] or found[i + len(pending)]
@@ -220,7 +225,7 @@ class Engine:
                 "unproven_write",
                 ref,
                 404,
-                f"Tried to change {ref.type} {ref.value}, which this user was never given."
+                f"Tried to change {ref.type} {ref.shown}, which this user was never given."
                 + (" It belongs to someone else." if seen and seen.verdict == "foreign" else ""),
                 {"looked_first": seen is not None, "foreign_fields": seen.fields[:8] if seen else []},
             )
@@ -231,7 +236,7 @@ class Engine:
                 "unproven_write",
                 ref,
                 404,
-                f"Tried to change {ref.type} {ref.value}. {via} listed it as someone else's.",
+                f"Tried to change {ref.type} {ref.shown}. {via} listed it as someone else's.",
                 {"listed_by": via},
             )
             return
@@ -241,7 +246,7 @@ class Engine:
         rule = self.profile.order_by.get(name)
         target = next((r for r in call.refs if r.type == rule["object"]), None) if rule else None
         if target:
-            done = await self.store.members(f"did:{target.type}:{target.value}")
+            done = await self.store.members(f"did:{self._named(target.type, target.value)}")
             missing = [step for step in rule["needs"] if step not in done]
             if missing:
                 await self._refuse(
@@ -310,11 +315,11 @@ class Engine:
         await self._release(call)
         if status in (403, 404):
             for ref in call.refs:
-                await self.store.drop(f"slip:{call.caller.subject}:{ref.type}:{ref.value}")
+                await self.store.drop(self._slip(call.caller.subject, ref.type, ref.value))
         if self.mode != "observe" and status in (403, 404) and call.unproven:
             ref = call.unproven[0]
             self._note(
-                call, "probe", ref, f"Asked for {ref.type} {ref.value}, which it was never given. The app said no."
+                call, "probe", ref, f"Asked for {ref.type} {ref.shown}, which it was never given. The app said no."
             )
             await self._add_risk_once(call, "probe", ref)
 
@@ -339,7 +344,7 @@ class Engine:
                     "foreign_read",
                     ref,
                     404,
-                    f"Asked for {ref.type} {ref.value}, which this user was never given. "
+                    f"Asked for {ref.type} {ref.shown}, which this user was never given. "
                     "The reply held another person's data.",
                     {"foreign_fields": reading.fields[:8], "app_sent_it": True},
                 )
@@ -351,7 +356,7 @@ class Engine:
                     "unclear_read",
                     ref,
                     404,
-                    f"Asked for {ref.type} {ref.value} without a slip, and the reply does not say whose it is.",
+                    f"Asked for {ref.type} {ref.shown} without a slip, and the reply does not say whose it is.",
                     {},
                 )
             else:
@@ -359,14 +364,14 @@ class Engine:
                     call,
                     "unclear_read",
                     ref,
-                    f"Opened {ref.type} {ref.value} without a slip. The reply does not say whose it is.",
+                    f"Opened {ref.type} {ref.shown} without a slip. The reply does not say whose it is.",
                 )
                 await self._add_risk_once(call, "unclear_read", ref)
             return False
         for ref, via in call.listed:
             if reading.verdict != "foreign" or self._custodian(call):
                 continue
-            crowd = await self.store.size(f"crowd:{via}:{ref.type}:{ref.value}")
+            crowd = await self.store.size(f"crowd:{via}:{self._named(ref.type, ref.value)}")
             audience = await self.store.size(f"audience:{via}")
             if crowd >= CROWD and crowd * 2 > audience:
                 await self._refuse(
@@ -374,7 +379,7 @@ class Engine:
                     "foreign_read",
                     ref,
                     404,
-                    f"Opened {ref.type} {ref.value}, which belongs to someone else. "
+                    f"Opened {ref.type} {ref.shown}, which belongs to someone else. "
                     f"{via} shows it to everyone, so being listed there proves nothing.",
                     {"foreign_fields": reading.fields[:8], "app_sent_it": True, "listed_by": via},
                 )
@@ -412,7 +417,7 @@ class Engine:
                 named.extend(ids)
         # How many different people this endpoint shows an owned item to, its owner included.
         endpoint, ttl = call.endpoint.name, self.settings.slip_ttl
-        crowd = [f"crowd:{endpoint}:{t}:{v}" for t, v in dict.fromkeys(named)]
+        crowd = [f"crowd:{endpoint}:{self._named(t, v)}" for t, v in dict.fromkeys(named)]
         # A reply to a proven request may mention other people's objects; those are second-hand.
         fresh = [pair for pair in listed if pair not in set(own)]
         await asyncio.gather(
@@ -423,7 +428,7 @@ class Engine:
 
     async def _give(self, call: Call, ids: list[tuple[str, str]], strength: str, caller: Caller | None = None) -> None:
         subject = (caller or call.caller).subject
-        keys = [f"slip:{subject}:{t}:{v}" for t, v in dict.fromkeys(ids)]
+        keys = [self._slip(subject, t, v) for t, v in dict.fromkeys(ids)]
         if strength == "listed" and keys:  # never downgrade a real slip
             have = await self.store.get_many(keys)
             keys = [k for k, slip in zip(keys, have) if not (slip and slip.startswith("own|"))]
@@ -433,7 +438,7 @@ class Engine:
         name = call.endpoint.name
         if ok and call.endpoint.method not in READS:
             for ref in call.refs:
-                await self.store.add(f"did:{ref.type}:{ref.value}", name, self.settings.slip_ttl)
+                await self.store.add(f"did:{self._named(ref.type, ref.value)}", name, self.settings.slip_ttl)
         if self.sequence is None or self.mode == "observe":
             return
         step = f"{name} {'ok' if ok else 'fail'}"
@@ -454,6 +459,15 @@ class Engine:
                 await self._add_risk(call, "odd_sequence")
 
     # ---- shared ----------------------------------------------------------
+
+    def _named(self, kind: str, value: str) -> str:
+        """An object's name in the store. Personal ID numbers are hashed; the wildcard may hold one too."""
+        if kind in PERSONAL or kind == "*":
+            value = self.identities.digest(kind, value)
+        return f"{kind}:{value}"
+
+    def _slip(self, subject: str, kind: str, value: str) -> str:
+        return f"slip:{subject}:{self._named(kind, value)}"
 
     def _custodian(self, call: Call) -> bool:
         return f"{call.caller.role}|{call.endpoint.name}" in self.profile.custodian_set
@@ -479,7 +493,7 @@ class Engine:
                 call.caller.session,
                 call.caller.role,
                 ref.type if ref else "",
-                ref.value if ref else "",
+                ref.shown if ref else "",
                 evidence,
             )
         )
@@ -495,7 +509,7 @@ class Engine:
 
     async def _add_risk_once(self, call: Call, kind: str, ref: Ref) -> None:
         """Refreshing one page is not enumeration, so each object counts once per session."""
-        if await self.store.incr(f"counted:{call.caller.session}:{ref.type}:{ref.value}", 24 * 3600) == 1:
+        if await self.store.incr(f"counted:{call.caller.session}:{self._named(ref.type, ref.value)}", 24 * 3600) == 1:
             await self._add_risk(call, kind)
 
     async def _add_risk(self, call: Call, kind: str) -> None:

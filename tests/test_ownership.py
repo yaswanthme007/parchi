@@ -153,7 +153,7 @@ def test_bulk_reading_ends_the_session(run):
                 for rid in [r for n in range(5, 12) for r in w.records_of(n)]
             ]
             assert set(codes) <= {401, 404, 429}
-            assert codes[-1] in (401, 429)
+            assert codes[-1] == 401  # not just slowed down: ended
             fresh = await w.sign_in(0)  # signing in again works
             assert (await w.http.get("/api/me/records", headers=fresh)).status_code == 200
 
@@ -181,5 +181,18 @@ def test_seeing_a_blocked_reply_in_shadow_mode_does_not_earn_a_slip(run):
             for _ in range(2):
                 await w.http.get(f"/api/records/{other}", headers=ravi)
             assert len(await w.events(kind="foreign_read")) == 2
+
+    run(go())
+
+
+def test_a_slowed_down_session_can_still_open_its_own_records(run):
+    async def go():
+        async with world() as w:
+            ravi = await w.sign_in(0)
+            await w.http.get("/api/me/records", headers=ravi)
+            for n in (8, 9):
+                await w.http.get(f"/api/records/{w.records_of(n)[0]}", headers=ravi)
+            assert (await w.http.get(f"/api/records/{w.records_of(10)[0]}", headers=ravi)).status_code == 429
+            assert (await w.http.get(f"/api/records/{w.records_of(0)[0]}", headers=ravi)).status_code == 200
 
     run(go())

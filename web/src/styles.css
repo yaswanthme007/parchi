@@ -123,7 +123,8 @@ thead th { font-weight: 600; color: var(--soft); font-size: 0.93rem; }
 .modes legend { font-weight: 650; padding: 0 0.3rem; }
 .modes label { display: flex; gap: 0.7rem; padding: 0.4rem 0; align-items: baseline; cursor: pointer; }
 .modes input { accent-color: var(--ink); width: 1.05rem; height: 1.05rem; transform: translateY(2px); }
-.modes strong { display: inline-block; min-width: 8.4rem; }
+.modes label span { display: grid; line-height: 1.35; color: var(--soft); }
+.modes strong { color: var(--text); }
 .empty-note { background: #dbe0ea; padding: 0.9rem 1.1rem; border-radius: 4px; }
 .timeline { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 0.9rem 1rem; position: relative; }
 .timeline .scroll { overflow-x: auto; }
@@ -204,7 +205,6 @@ thead th { font-weight: 600; color: var(--soft); font-size: 0.93rem; }
   .events td { border: 0; padding: 0.1rem 0; }
   .finds details > p, .finds pre { margin-left: 1rem; }
   .rules li span { display: block; margin-left: 0; }
-  .modes label span { display: grid; }
   .bar { display: block; width: 100%; margin-bottom: 0.2rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

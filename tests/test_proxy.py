@@ -21,6 +21,10 @@ def test_works_the_same_on_redis(run):
             await w.http.get("/api/me/records", headers=ravi)
             assert (await w.http.get(f"/api/records/{w.records_of(0)[0]}", headers=ravi)).status_code == 200
             assert (await w.http.get(f"/api/records/{w.records_of(9)[0]}", headers=ravi)).status_code == 404
+            swap = await w.http.post("/api/tax/summary", json={"pan": person(9)["pan"]}, headers=ravi)
+            assert swap.status_code == 404
+            events = json.dumps(await w.events())
+            assert person(9)["pan"] not in events and "\\u2026" in events
 
             # Nothing personal is stored in readable form.
             dump = ""
@@ -35,7 +39,13 @@ def test_works_the_same_on_redis(run):
                         else store._r.lrange(key, 0, -1)
                     )
                 )
-            for secret in (person(0)["pan"], person(0)["phone"], person(0)["email"], person(0)["name"]):
+            for secret in (
+                person(9)["pan"],
+                person(0)["pan"],
+                person(0)["phone"],
+                person(0)["email"],
+                person(0)["name"],
+            ):
                 assert secret.lower() not in dump.lower()
 
     run(go())

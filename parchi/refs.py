@@ -9,6 +9,7 @@ from .names import hard_to_guess, ref_type, resource_of, snake
 from .openapi import ApiMap, Endpoint
 
 MAX_ISSUED = 500
+PERSONAL = set(STRONG.values())  # types whose value is itself personal data
 
 
 @dataclass(frozen=True)
@@ -21,6 +22,11 @@ class Ref:
     @property
     def spot(self) -> str:
         return f"{self.where}.{self.field}"
+
+    @property
+    def shown(self) -> str:
+        """Safe to store and display: ID numbers of real people keep only their last two characters."""
+        return "…" + self.value[-2:] if self.type in PERSONAL else self.value
 
 
 def _scalar(value) -> str | None:

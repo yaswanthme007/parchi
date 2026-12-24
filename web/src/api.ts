@@ -1,7 +1,9 @@
 export type Room = { room: string; console_token: string };
 export type Reply = { status: number; data: any };
 
-export async function send(url: string, options: { method?: string; body?: unknown; token?: string } = {}): Promise<Reply> {
+const KEY = "parchi-room";
+
+export async function send(url: string, options: { method?: string; body?: unknown; token?: string; quiet?: boolean } = {}): Promise<Reply> {
   const headers: Record<string, string> = {};
   if (options.token) headers.authorization = `Bearer ${options.token}`;
   if (options.body !== undefined) headers["content-type"] = "application/json";
@@ -10,11 +12,15 @@ export async function send(url: string, options: { method?: string; body?: unkno
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+  if (reply.status === 410 && !options.quiet) {
+    // This copy of the town has expired. Reloading opens a new one.
+    sessionStorage.removeItem(KEY);
+    location.reload();
+  }
   const json = reply.headers.get("content-type")?.includes("json");
   return { status: reply.status, data: json ? await reply.json() : null };
 }
 
-const KEY = "parchi-room";
 let opening: Promise<Room> | null = null;
 
 /** Each browser tab gets its own private copy of the demo town. */
@@ -27,7 +33,7 @@ export function openRoom(fresh = false): Promise<Room> {
     const saved = sessionStorage.getItem(KEY);
     if (saved) {
       const room: Room = JSON.parse(saved);
-      const alive = await send(`/r/${room.room}/console/api/status`, { token: room.console_token });
+      const alive = await send(`/r/${room.room}/console/api/status`, { token: room.console_token, quiet: true });
       if (alive.status === 200) return room;
     }
     const { status, data } = await send("/demo/rooms", { method: "POST" });

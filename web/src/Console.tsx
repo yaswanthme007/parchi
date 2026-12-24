@@ -131,7 +131,7 @@ export function Console({ access: given, demo = false }: { access?: Access; demo
     <main className="page console">
       <div className="console-head">
         <div>
-          <h1>{summary.stopped ? `${summary.stopped} of ${summary.requests.toLocaleString()} requests stopped today` : `${summary.requests.toLocaleString()} requests today, none stopped`}</h1>
+          <h1>{summary.stopped ? `${summary.stopped} of ${summary.requests.toLocaleString()} requests stopped today` : `${summary.requests.toLocaleString()} ${summary.requests === 1 ? "request" : "requests"} today, none stopped`}</h1>
           <p>{summary.records_protected} {summary.records_protected === 1 ? "record" : "records"} kept private. {summary.sessions_flagged} {summary.sessions_flagged === 1 ? "session" : "sessions"} flagged. {delay !== null && `The guard itself takes ${delay} ms per request.`}</p>
         </div>
         <fieldset className="modes">

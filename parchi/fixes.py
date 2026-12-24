@@ -6,7 +6,7 @@ import re
 
 TITLES = {
     "foreign_read": "Sends records to people who do not own them",
-    "unproven_write": "May accept changes to other people's records",
+    "unproven_write": "May act on records people do not own",
     "skipped_step": "Lets a required step be skipped",
     "repeat_use": "Accepts a one-time value twice",
     "too_many_failures": "Has no limit on wrong guesses",
