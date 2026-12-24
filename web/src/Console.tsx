@@ -54,6 +54,22 @@ function Learned({ data }: { data: any }) {
         {data.custodians.map((r: string) => <li key={r}>The <b>{r.split("|")[0]}</b> role may use <code>{step(r.split("|")[1])}</code> on other people's records<span>it is their job</span></li>)}
         {data.public.map((r: string) => <li key={r}><code>{step(r)}</code> is public<span>its replies never describe a person</span></li>)}
       </ul>
+      {data.review.length > 0 && (
+        <>
+          <h3>Worth a look</h3>
+          <p>These were nearly always true, but not quite. Either there are honest exceptions, or someone was already misusing the app. Order and single-use patterns are not enforced until you add them to the file.</p>
+          <ul className="rules">
+            {data.review.map((r: any, i: number) => (
+              <li key={i}>
+                {r.kind === "order" && <><code>{step(r.endpoint)}</code> after <code>{step(r.needs)}</code></>}
+                {r.kind === "once" && <>Each <code>{r.field.split(".")[1]}</code> on <code>{step(r.endpoint)}</code> used once</>}
+                {r.kind === "failures" && <>Someone made {r.worst} wrong tries in a row on <code>{step(r.endpoint)}</code></>}
+                <span>{r.kind === "failures" ? `limit kept at ${r.limit}` : `true ${(r.share * 100).toFixed(1)}% of the time, ${r.seen} cases`}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }

@@ -98,6 +98,16 @@ def test_once_rule_disappears_when_people_do_repeat():
     assert learn_once(fresh + rows(("apply", "o", 200, {"code": "c1"})), set()) == []
 
 
+def test_attacks_in_the_training_traffic_are_shown_to_a_person_not_learned():
+    good = [r for i in range(60) for r in rows(("pay", f"o{i}", 200, {}), ("ship", f"o{i}", 200, {}))]
+    review = []
+    assert learn_order(good + [r for i in range(3) for r in rows(("ship", f"x{i}", 200, {}))], review) == []
+    assert review == [{"kind": "order", "endpoint": "ship", "needs": "pay", "share": 0.952, "seen": 63}]
+    guesses = rows(*[("otp", "o", 422, {})] * 40)
+    assert learn_failures(guesses, review)[0]["limit"] == 10
+    assert review[-1]["kind"] == "failures"
+
+
 def test_failure_limit_leaves_room_above_the_worst_normal_streak():
     tries = rows(*[("otp", "o", 422, {})] * 3, ("otp", "o", 200, {}), *[("otp", "o", 422, {})] * 3)
     assert learn_failures(tries) == [{"endpoint": "otp", "limit": 7, "seen": 6}]

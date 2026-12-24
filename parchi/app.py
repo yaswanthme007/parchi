@@ -155,6 +155,7 @@ def console_app(guard: Guard, open_view: bool = False, web: str | None = None) -
             "custodians": p.custodians,
             "public": p.public,
             "free_input": p.free_input,
+            "review": p.review,
             "trained_on": p.trained_on,
         }
 

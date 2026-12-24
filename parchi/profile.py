@@ -21,6 +21,8 @@ class Profile:
     once: list[dict] = field(default_factory=list)
     # {"endpoint", "limit": n, "seen": n}: failed tries in ten minutes
     failures: list[dict] = field(default_factory=list)
+    # Patterns that were nearly always true. Not enforced: a person decides.
+    review: list[dict] = field(default_factory=list)
     trained_on: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:

@@ -20,6 +20,8 @@ from .profile import Profile
 MIN_PEOPLE = 3
 MIN_CALLS = 20
 ALWAYS = 0.995
+NEARLY = 0.9  # between this and ALWAYS, either honest exceptions exist or attacks were in the traffic
+MOST_TRIES = 10  # no learned limit goes above this, whatever the traffic looked like
 
 
 def read_traces(paths: list[str]) -> list[dict]:
@@ -77,9 +79,9 @@ def learn_rules(rows: list[dict]) -> Profile:
         if t["n"] >= MIN_PEOPLE and len(t["people"]) >= MIN_PEOPLE and t["none"] / t["n"] >= 0.5
     )
     profile = Profile(custodians=custodians, public=public, free_input=free)
-    profile.order = learn_order(rows)
-    profile.once = learn_once(rows, set(free))
-    profile.failures = learn_failures(rows)
+    profile.order = learn_order(rows, profile.review)
+    profile.once = learn_once(rows, set(free), profile.review)
+    profile.failures = learn_failures(rows, profile.review)
     profile.trained_on = {
         "requests": len(rows),
         "sessions": len({r["session"] for r in rows}),
@@ -88,7 +90,7 @@ def learn_rules(rows: list[dict]) -> Profile:
     return profile
 
 
-def learn_order(rows: list[dict]) -> list[dict]:
+def learn_order(rows: list[dict], review: list[dict] | None = None) -> list[dict]:
     """Steps that always came first for the same object."""
     done: dict[tuple, set] = defaultdict(set)
     total: Counter = Counter()
@@ -107,6 +109,10 @@ def learn_order(rows: list[dict]) -> list[dict]:
         if n < MIN_CALLS:
             continue
         needs = [step for step, k in before[(endpoint, kind)].most_common() if k / n >= ALWAYS]
+        for step, k in before[(endpoint, kind)].items():
+            if review is not None and NEARLY <= k / n < ALWAYS:
+                share = round(k / n, 3)
+                review.append({"kind": "order", "endpoint": endpoint, "needs": step, "share": share, "seen": n})
         if needs:
             # Latest step last seen is the most useful to name first.
             needs.sort(key=lambda s: -len(before.get((s, kind), ())))
@@ -114,7 +120,7 @@ def learn_order(rows: list[dict]) -> list[dict]:
     return rules
 
 
-def learn_once(rows: list[dict], free: set[str]) -> list[dict]:
+def learn_once(rows: list[dict], free: set[str], review: list[dict] | None = None) -> list[dict]:
     """Body values that people had many chances to repeat, and never did."""
     used: dict[tuple, Counter] = defaultdict(Counter)
     for row in rows:
@@ -127,6 +133,13 @@ def learn_once(rows: list[dict], free: set[str]) -> list[dict]:
         n = sum(values.values())
         chances[(endpoint, name)] += n - 1
         repeats[(endpoint, name)] += n - len(values)
+    if review is not None:
+        for (endpoint, name), n in sorted(chances.items()):
+            fresh = round(1 - repeats[(endpoint, name)] / n, 3) if n else 0
+            if n >= MIN_CALLS and NEARLY <= fresh < 1 and f"{endpoint}|body.{name}" not in free:
+                review.append(
+                    {"kind": "once", "endpoint": endpoint, "field": f"body.{name}", "share": fresh, "seen": n}
+                )
     return [
         {"endpoint": endpoint, "field": f"body.{name}", "seen": chances[(endpoint, name)]}
         for endpoint, name in sorted(chances)
@@ -136,7 +149,7 @@ def learn_once(rows: list[dict], free: set[str]) -> list[dict]:
     ]
 
 
-def learn_failures(rows: list[dict]) -> list[dict]:
+def learn_failures(rows: list[dict], review: list[dict] | None = None) -> list[dict]:
     """How many wrong tries normal people make before they succeed or stop."""
     streak: Counter = Counter()
     worst: Counter = Counter()
@@ -153,7 +166,15 @@ def learn_failures(rows: list[dict]) -> list[dict]:
             streak[key] += 1
             failed[row["endpoint"]] += 1
             worst[row["endpoint"]] = max(worst[row["endpoint"]], streak[key])
-    return [{"endpoint": e, "limit": max(5, 2 * worst[e] + 1), "seen": n} for e, n in sorted(failed.items()) if n >= 5]
+    if review is not None:
+        for e, n in sorted(failed.items()):
+            if n >= 5 and 2 * worst[e] + 1 > MOST_TRIES:
+                review.append({"kind": "failures", "endpoint": e, "worst": worst[e], "limit": MOST_TRIES, "seen": n})
+    return [
+        {"endpoint": e, "limit": min(MOST_TRIES, max(5, 2 * worst[e] + 1)), "seen": n}
+        for e, n in sorted(failed.items())
+        if n >= 5
+    ]
 
 
 def sessions_of(rows: list[dict]) -> list[list[str]]:
