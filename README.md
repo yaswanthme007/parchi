@@ -87,6 +87,7 @@ Telling the model about the relationship between the user and the ID is what let
 You need Python 3.11 or newer and Node 20.19 or newer.
 
 ```bash
+git clone https://github.com/yaswanthme007/parchi.git && cd parchi
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt

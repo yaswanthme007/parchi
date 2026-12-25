@@ -2,23 +2,23 @@
 <title id="t">Parchi architecture</title>
 <desc id="d">Requests pass through the guard, which checks who is calling, whether they hold a slip for the ID, whether earlier steps are done, and whose data is in the reply, before anything goes back.</desc>
 <defs>
-  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#2e2a6b"/></marker>
-  <style>.h{font-size:20px;font-weight:700;fill:#2e2a6b}.b{font-size:16px;fill:#1d1b3a}.s{font-size:14.5px;fill:#5a5876}.l{stroke:#2e2a6b;stroke-width:2.2;fill:none}.box{fill:#fff;stroke:#b9c0d2;stroke-width:1.5}</style>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#2a2468"/></marker>
+  <style>.h{font-size:20px;font-weight:700;fill:#2a2468}.b{font-size:16px;fill:#1b1838}.s{font-size:14.5px;fill:#5b5878}.l{stroke:#2a2468;stroke-width:2.2;fill:none}.box{fill:#fff;stroke:#b9c0d2;stroke-width:1.5}</style>
 </defs>
-<rect width="1200" height="660" fill="#e9edf2"/>
+<rect width="1200" height="660" fill="#f1f2f9"/>
 
 <rect class="box" x="30" y="130" width="180" height="150" rx="6"/>
 <text class="h" x="50" y="165">People</text><text class="b" x="50" y="194">Web and mobile</text><text class="b" x="50" y="218">Staff</text><text class="b" x="50" y="242">Scripts</text>
 
-<rect x="300" y="40" width="560" height="330" rx="8" fill="#2e2a6b"/>
+<rect x="300" y="40" width="560" height="330" rx="8" fill="#2a2468"/>
 <text x="324" y="76" font-size="22" font-weight="700" fill="#fff">Parchi guard</text>
 <text x="836" y="76" font-size="15" fill="#d5d3ee" text-anchor="end">FastAPI, reads your OpenAPI file</text>
 
 <g>
-<rect x="324" y="98" width="250" height="78" rx="4" fill="#f6de7a"/><text class="h" x="340" y="128" font-size="18">1. Who is calling?</text><text class="s" x="340" y="154" style="fill:#4d4720">Token, session, risk so far</text>
-<rect x="586" y="98" width="250" height="78" rx="4" fill="#f6de7a"/><text class="h" x="602" y="128">2. Do they hold a slip?</text><text class="s" x="602" y="154" style="fill:#4d4720">Theirs, shared, or only seen?</text>
-<rect x="586" y="190" width="250" height="78" rx="4" fill="#f6de7a"/><text class="h" x="602" y="220">3. Are the steps right?</text><text class="s" x="602" y="246" style="fill:#4d4720">Order, one-time use, tries, role</text>
-<rect x="324" y="190" width="250" height="78" rx="4" fill="#bfe3d0"/><text class="h" x="340" y="220">4. Whose data is it?</text><text class="s" x="340" y="246" style="fill:#274d3a">Reply held until this is known</text>
+<rect x="324" y="98" width="250" height="78" rx="4" fill="#ffd955"/><text class="h" x="340" y="128" font-size="18">1. Who is calling?</text><text class="s" x="340" y="154" style="fill:#4d4720">Token, session, risk so far</text>
+<rect x="586" y="98" width="250" height="78" rx="4" fill="#ffd955"/><text class="h" x="602" y="128">2. Do they hold a slip?</text><text class="s" x="602" y="154" style="fill:#4d4720">Theirs, shared, or only seen?</text>
+<rect x="586" y="190" width="250" height="78" rx="4" fill="#ffd955"/><text class="h" x="602" y="220">3. Are the steps right?</text><text class="s" x="602" y="246" style="fill:#4d4720">Order, one-time use, tries, role</text>
+<rect x="324" y="190" width="250" height="78" rx="4" fill="#a5e8c6"/><text class="h" x="340" y="220">4. Whose data is it?</text><text class="s" x="340" y="246" style="fill:#274d3a">Reply held until this is known</text>
 <path d="M574 137h10M711 176v12" stroke="#fff" stroke-width="2.4"/>
 </g>
 <text x="324" y="304" font-size="16" fill="#fff">Pass and write new slips, or answer “Not found”.</text>
