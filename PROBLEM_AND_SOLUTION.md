@@ -141,7 +141,7 @@ We credit both. We measured false alarms and delay, and tested on two open-sourc
 | Honest requests blocked | 0 of 8,523 |
 | Same guard without the reply check | 23 of 8,523 honest requests blocked, and one attack type gets through |
 | Added delay, in-memory store | 1.8 ms typical, 2.0 ms at the 95th percentile |
-| VAmPI and Juice Shop, no training (earlier version) | 6 of 6 attacks stopped, 17 of 17 normal actions allowed |
+| VAmPI and Juice Shop, no training | 6 of 6 attacks stopped, 17 of 17 normal actions allowed |
 
 We wrote both the guard and the simulated attacks. Real traffic is messier, so some false blocks should be expected there.
 

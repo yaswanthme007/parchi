@@ -80,7 +80,7 @@ export function Results() {
 
       <section>
         <h2>On apps we did not write</h2>
-        <p>VAmPI and OWASP Juice Shop are practice apps with real holes. The guard had no training and no settings for either. {attacks.filter((r) => r.ok).length} of {attacks.length} attacks that work on the bare app were stopped, and {normal.filter((r) => r.ok).length} of {normal.length} normal actions went through. This run is from an earlier version on 25 December. Our CI is set up to repeat it on every push.</p>
+        <p>VAmPI and OWASP Juice Shop are practice apps with real holes. The guard had no training and no settings for either. {attacks.filter((r) => r.ok).length} of {attacks.length} attacks that work on the bare app were stopped, and {normal.filter((r) => r.ok).length} of {normal.length} normal actions went through. GitHub repeats this test on every push.</p>
         <table className="outside">
           <thead><tr><th>App</th><th>Attack</th><th>Without guard</th><th>With guard</th></tr></thead>
           <tbody>{attacks.map((r) => <tr key={r.app + r.what}><td>{r.app}</td><td>{r.what[0].toUpperCase() + r.what.slice(1)}</td><td>Worked ({r.direct})</td><td>{r.ok ? "Stopped" : "Got through"} ({r.guarded})</td></tr>)}</tbody>

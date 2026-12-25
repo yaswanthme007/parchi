@@ -60,7 +60,7 @@ We wrote both the guard and the attacks, so read 100% as "it does what we design
 
 ### On two apps we did not write
 
-VAmPI and OWASP Juice Shop, with no training and no settings: 6 of 6 attacks that work on the bare apps were stopped, and 17 of 17 normal actions went through. That run was on an earlier version. The CI job repeats it on every push.
+VAmPI and OWASP Juice Shop, with no training and no settings: 6 of 6 attacks that work on the bare apps were stopped, and 17 of 17 normal actions went through. The CI job repeats this on every push, and fails if a single check goes wrong. It passed on the final code.
 
 ### Speed
 
