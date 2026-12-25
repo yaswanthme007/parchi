@@ -56,8 +56,10 @@ def _from_body(node, name: str, depth: int, api: ApiMap, segments: list[str], re
     if depth > 4 or len(refs) >= MAX_REFS:
         return
     if isinstance(node, dict):
+        # {"question": {"id": 1}} is question 1, whatever the path is about.
+        about = [name] if name else segments
         for key, value in node.items():
-            _from_body(value, str(key), depth + 1, api, segments, refs)
+            _from_body(value, str(key), depth + 1, api, about, refs)
     elif isinstance(node, list):
         field = snake(name)
         single = field[:-1] if field == "ids" or field.endswith("_ids") else field

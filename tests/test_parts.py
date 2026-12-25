@@ -50,6 +50,12 @@ def test_ids_are_found_deep_inside_a_request_body():
     assert [(r.type, r.value) for r in refs] == [("order", "4"), ("order", "5"), ("shop", "7")]
 
 
+def test_nested_id_takes_its_type_from_its_parent():
+    endpoint, _ = ApiMap().match("POST", "/api/Users")
+    refs = in_request(ApiMap(), endpoint, {}, [], {"email": "a@example.com", "securityQuestion": {"id": 1}})
+    assert [(r.type, r.value) for r in refs] == [("security_question", "1")]
+
+
 def test_masked_values_identify_nobody():
     assert facts_in({"phone": "******1234", "pan": "XXXXX1234X"}) == []
 

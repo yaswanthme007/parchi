@@ -205,6 +205,9 @@ class Engine:
                 self._note(call, "staff_lookup", ref, "Staff changed a record that was not in any list given to them.")
             call.unproven.clear()
             return
+        if not call.caller.signed_in:
+            # Sign-up and guest forms carry IDs too, and a visitor cannot own anything yet.
+            call.unproven = [ref for ref in call.unproven if ref.where != "body"]
         for ref in list(call.unproven):
             reader = self.api.reader_of(ref.type)
             if reader and reader.name in self.profile.public_set:
