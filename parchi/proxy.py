@@ -190,7 +190,7 @@ class Proxy:
             if self.tracer:
                 pairs = [p for _, ids in issued_by(self.engine.api, call.endpoint, parsed) for p in ids]
                 self.tracer.write(call, reply.status_code, pairs)
-            if call.stop:
+            if call.stop or call.masked:
                 await reply.aclose()
                 return self._finish(call, self._refusal(call), started, waited)
 

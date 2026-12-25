@@ -123,7 +123,7 @@ Ownership checks work from the first request. Order, role and limit checks need 
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                            # 79 tests
+pytest                            # 80 tests
 python -m bench.train shop        # watch normal traffic, then learn (a few minutes)
 python -m bench.run               # compare six defences on both apps, about a minute
 python -m bench.latency           # added delay, over real sockets

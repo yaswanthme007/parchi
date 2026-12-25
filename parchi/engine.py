@@ -114,6 +114,7 @@ class Call:
     seen: list[tuple[Ref, Slip]] = field(default_factory=list)  # slip exists, but the app never said whose it is
     held: list[Ref] = field(default_factory=list)  # slip says it is theirs
     slips: list[str] = field(default_factory=list)  # how each reference was held when the request arrived
+    masked: bool = False  # the app's own "not found" is replaced, so it looks like a refusal
     filtered: bool = False  # the query string chose what to show, so a missing item means little
     claims: list[str] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
@@ -407,6 +408,8 @@ class Engine:
                 call, "probe", ref, f"Asked for {ref.type} {ref.shown}, which it was never given. The app said no."
             )
             await self._add_risk_once(call, "probe", ref)
+            # "Order not found" next to our "Not found" would tell a stranger which numbers are real.
+            call.masked = self.mode == "enforce" and status == 404
 
     async def _check_reply(self, call: Call, body, look: Look | None) -> bool:
         """Second piece of evidence: whose data is in the reply?"""

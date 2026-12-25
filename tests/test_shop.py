@@ -190,3 +190,15 @@ def test_the_model_notices_a_stranger_without_any_rule(run):
             assert (await w.events(kind="foreign_read"))[0]["evidence"]["model"]["agrees"]
 
     run(go())
+
+
+def test_a_blocked_order_and_a_missing_one_look_the_same(run):
+    async def go():
+        async with world(app="shop") as w:
+            ravi, blocked = await w.sign_in(0), w.records_of(9)[0]
+            answers = [await w.http.get(f"/api/orders/{n}", headers=ravi) for n in (blocked, 999999)]
+            assert answers[0].status_code == answers[1].status_code == 404
+            assert answers[0].content == answers[1].content
+            assert sorted(answers[0].headers) == sorted(answers[1].headers)
+
+    run(go())
