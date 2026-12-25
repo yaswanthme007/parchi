@@ -28,7 +28,7 @@ class Check:
 
     def add(self, kind: str, what: str, direct: int | None, guarded: int) -> None:
         if kind == "attack":
-            good = direct is not None and direct < 300 and guarded in (401, 404, 409, 429)
+            good = direct is not None and direct < 300 and guarded in (401, 403, 404, 409, 429)
         else:
             good = guarded < 300
         self.rows.append(

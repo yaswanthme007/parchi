@@ -219,4 +219,4 @@ def build(database_url: str = "sqlite://") -> FastAPI:
 
 def create_app() -> FastAPI:
     """For `uvicorn --factory demo.portal:create_app`."""
-    return build(os.environ.get("PORTAL_DATABASE_URL", "sqlite://"))
+    return build(os.environ.get("DEMO_DATABASE_URL", "sqlite://"))

@@ -33,7 +33,7 @@ class Backend:
         self.app.state.otps = self.otps
         self.app.state.pick_otp = lambda: secrets.randbelow(10_000)
         self.people, self.key = people, key
-        self._secret = os.environ.get("PORTAL_KEY") or secrets.token_hex(32)
+        self._secret = os.environ.get("DEMO_KEY") or secrets.token_hex(32)
 
     def one(self, query) -> dict | None:
         with self.db.connect() as c:

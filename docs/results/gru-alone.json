@@ -9,8 +9,12 @@
       "sessions": 10
     },
     "honest": {
-      "flagged": 40,
-      "sessions": 150
+      "flagged": 3,
+      "sessions": 113
+    },
+    "honest, doing something new": {
+      "flagged": 37,
+      "sessions": 37
     },
     "open an order from a public list": {
       "flagged": 10,
@@ -51,8 +55,12 @@
       "sessions": 10
     },
     "honest": {
-      "flagged": 38,
-      "sessions": 150
+      "flagged": 6,
+      "sessions": 113
+    },
+    "honest, doing something new": {
+      "flagged": 32,
+      "sessions": 37
     },
     "open an order from a public list": {
       "flagged": 10,

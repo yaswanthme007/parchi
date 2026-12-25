@@ -2,9 +2,16 @@
 
 import asyncio
 
+import httpx
+import jwt
 from fakeredis import FakeAsyncRedis
+from fastapi import Body, FastAPI
 
+from bench.setup import client_for
 from demo.data import person, records, shares
+from parchi.app import Guard
+from parchi.config import Settings
+from parchi.openapi import ApiMap
 from parchi.store import RedisStore
 
 from .conftest import world
@@ -110,5 +117,30 @@ def test_many_people_at_once_do_not_share_slips(run):
             next_one = [w.http.get(f"/api/records/{w.records_of(n + 20)[0]}", headers=h) for n, h in enumerate(who)]
             replies = await asyncio.gather(*own, *next_one)
             assert [r.status_code for r in replies] == [200] * 10 + [404] * 10
+
+    run(go())
+
+
+def test_an_account_that_does_not_say_whose_it_is_cannot_be_used_in_a_form(run):
+    """The balance names no owner. That is a reason for doubt, not a reason to let a transfer through."""
+    bank, sent = FastAPI(), []
+
+    @bank.get("/accounts/{account_id}")
+    async def account(account_id: int):
+        return {"account_id": account_id, "balance": 900}
+
+    @bank.post("/transfers", status_code=201)
+    async def transfer(body: dict = Body()):
+        sent.append(body)
+        return {"ok": True}
+
+    async def go():
+        settings = Settings(upstream="http://bank", mode="enforce", profile_path="none", database_url="sqlite://")
+        guard = Guard(settings, transport=httpx.ASGITransport(app=bank), api=ApiMap.from_spec(bank.openapi()))
+        me = {"authorization": "Bearer " + jwt.encode({"sub": "7", "role": "customer"}, "k" * 32)}
+        async with client_for(guard.proxy_app(lifespan=False)) as http:
+            reply = await http.post("/transfers", json={"account_id": 4411, "amount": 900}, headers=me)
+        assert reply.status_code == 404 and not sent
+        await guard.stop()
 
     run(go())

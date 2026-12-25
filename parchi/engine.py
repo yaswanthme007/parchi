@@ -294,11 +294,6 @@ class Engine:
                             call.unproven.remove(ref)
                         await self._give(call, [(ref.type, ref.value)], "own")
                         continue
-                    if seen.verdict == "none" and ref.where == "body":
-                        # Such as a product put in a basket: the app describes it, and it is nobody's.
-                        call.unproven.remove(ref)
-                        await self._give(call, [(ref.type, ref.value)], "own")
-                        continue
             elif ref in leads:
                 continue  # nothing to compare with, and the app did mention it
             await self._refuse(

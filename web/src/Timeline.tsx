@@ -45,7 +45,7 @@ export function Timeline({ events, onPick }: { events: GuardEvent[]; onPick: (se
             return (
               <g key={lane[0].session}>
                 <line x1={LEFT} x2={width - RIGHT} y1={y} y2={y} className="lane" />
-                <text x="0" y={y + 4} className="lane-name" role="button" tabIndex={0} onClick={() => onPick(lane[0].session)} onKeyDown={(e) => e.key === "Enter" && onPick(lane[0].session)}>User {lane[0].subject.slice(0, 10)}</text>
+                <text x="0" y={y + 4} className="lane-name" role="button" tabIndex={0} onClick={() => onPick(lane[0].session)} onKeyDown={(e) => e.key === "Enter" && onPick(lane[0].session)}>{lane[0].role[0].toUpperCase() + lane[0].role.slice(1, 8)} {lane[0].subject.slice(-6)}</text>
                 {[...lane].reverse().map((e) => (
                   <g key={e.id} tabIndex={0} role="img" aria-label={`${clock(e.ts)}, ${KIND[e.kind] ?? e.kind}. ${e.reason}`} className="mark"
                     onPointerEnter={(p) => show(e, p.currentTarget)} onPointerLeave={() => setTip(undefined)} onFocus={(p) => show(e, p.currentTarget)} onBlur={() => setTip(undefined)}>

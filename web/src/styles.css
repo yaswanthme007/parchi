@@ -115,7 +115,32 @@ thead th { font-weight: 600; color: var(--soft); font-size: 0.93rem; }
 .how li strong::before { content: counter(s) ". "; }
 .how li strong { font-size: 1.12rem; line-height: 1.25; }
 
+.menu + h3 { margin-top: 1.2rem; }
+.slip.seen { background: #dbe0ea; }
+.slip.seen span { color: var(--soft); }
+.lines .db td { background: #eef1f7; font-weight: 600; }
+.lesson { display: grid; gap: 0.8rem; }
+.lesson-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.8rem; }
+.lesson-buttons button, .reset { border: 1px solid var(--ink); background: var(--paper); border-radius: 6px; padding: 0.55rem 1.1rem; min-height: 44px; font-weight: 600; }
+.lesson-buttons button:hover:not(:disabled), .reset:hover { background: #dde2ec; }
+.lesson [aria-live] { display: grid; gap: 0.6rem; }
+.progress { display: grid; gap: 0.2rem; min-width: 15rem; font-size: 0.95rem; }
+.progress progress { width: 100%; height: 12px; accent-color: var(--violet); }
+
 /* console */
+.which { max-width: 1180px; margin: 0.6rem auto 0; padding: 0 1.25rem; display: flex; gap: 0.4rem; }
+.which button { border: 1px solid var(--line); background: var(--paper); border-radius: 4px; padding: 0.4rem 1rem; min-height: 40px; }
+.which button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.flows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; max-width: 860px; }
+.flows table { background: var(--paper); border: 1px solid var(--line); }
+.flows caption { text-align: left; font-weight: 650; padding-bottom: 0.3rem; }
+.flows td { overflow-wrap: anywhere; }
+.flows td:last-child { white-space: nowrap; }
+.role { display: block; color: var(--soft); font-size: 0.9rem; }
+.details { display: grid; margin-top: 0.5rem; background: #f1f3f8; padding: 0.5rem 0.9rem; border-radius: 4px; }
+.details div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); padding: 0.2rem 0; }
+.details dt { color: var(--soft); }
+.details dd { overflow-wrap: anywhere; }
 .console section { display: grid; gap: 0.7rem; grid-template-columns: minmax(0, 1fr); }
 .console-head { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 2rem; align-items: start; }
 .console-head h1 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
@@ -162,11 +187,10 @@ thead th { font-weight: 600; color: var(--soft); font-size: 0.93rem; }
 .act.would_block { color: #8a5a00; }
 .act.noted { color: var(--violet); }
 .link { border: 0; background: none; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.fields { display: block; margin-top: 0.3rem; overflow-wrap: anywhere; }
 .rules { display: grid; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; }
 .rules li { padding: 0.65rem 1rem; overflow-wrap: anywhere; }
 .rules li + li { border-top: 1px solid #e6e9f1; }
-.rules li span { color: var(--soft); margin-left: 0.7rem; font-size: 0.93rem; }
+.rules li span:not(.plainly) { color: var(--soft); margin-left: 0.7rem; font-size: 0.93rem; }
 .narrow { max-width: 640px; gap: 1rem; }
 .unlock { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .unlock label { width: 100%; font-weight: 600; }
@@ -190,7 +214,11 @@ thead th { font-weight: 600; color: var(--soft); font-size: 0.93rem; }
 @media (max-width: 560px) {
   :root { font-size: 16px; }
   .top { padding: 0.7rem 1rem; }
-  .top nav a { padding: 0.5rem 0.55rem; }
+  .top { flex-wrap: wrap; }
+  .top nav { width: 100%; justify-content: space-between; }
+  .top nav a { padding: 0.5rem 0.45rem; }
+  .details div { grid-template-columns: 6.5rem minmax(0, 1fr); }
+  .which { padding: 0 1rem; }
   .page { padding: 1rem 1rem 2.5rem; }
   .guardbar p { font-size: 0.95rem; }
   .address { flex-wrap: wrap; row-gap: 0.5rem; }
@@ -205,7 +233,7 @@ thead th { font-weight: 600; color: var(--soft); font-size: 0.93rem; }
   .events tr { display: grid; padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--line); }
   .events td { border: 0; padding: 0.1rem 0; }
   .finds details > p, .finds pre { margin-left: 1rem; }
-  .rules li span { display: block; margin-left: 0; }
+  .rules li span:not(.plainly) { display: block; margin-left: 0; }
   .bar { display: block; width: 100%; margin-bottom: 0.2rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

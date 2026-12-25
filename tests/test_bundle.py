@@ -41,6 +41,7 @@ def test_the_shop_can_forget_and_learn_again_in_front_of_you(run):
 
             async def confirm_without_paying() -> tuple[int, str]:
                 who = {"authorization": "Bearer " + (await web.post(f"{shop}/login", json=body)).json()["token"]}
+                await web.get(f"{shop}/products", headers=who)  # the page shows the products first
                 order = await web.post(f"{shop}/orders", json={"items": [{"product_id": 1}]}, headers=who)
                 n = order.json()["order_id"]
                 await web.put(f"{shop}/orders/{n}/address", json={"address": "5 Lake Road"}, headers=who)

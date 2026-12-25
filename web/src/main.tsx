@@ -5,18 +5,28 @@ import { createRoot } from "react-dom/client";
 import { Console, type Access } from "./Console";
 import { Demo } from "./Demo";
 import { Results } from "./Results";
-import { openRoom } from "./api";
+import { openRoom, type AppName } from "./api";
+import { APPS } from "./apps";
 
-const PAGES = [["/", "Try it"], ["/console", "Console"], ["/results", "Results"]] as const;
+const PAGES = [["/", "Online shop"], ["/town", "Town portal"], ["/console", "Console"], ["/results", "Results"]] as const;
 
 function DemoConsole() {
+  const [app, setApp] = useState<AppName>("shop");
   const [access, setAccess] = useState<Access>();
   const [error, setError] = useState("");
   useEffect(() => {
-    openRoom().then((r) => setAccess({ base: `/r/${r.room}/console`, token: r.console_token }), (e) => setError(e.message));
-  }, []);
+    setAccess(undefined);
+    openRoom(app).then((r) => setAccess({ base: `/r/${r.room}/console`, token: r.console_token }), (e) => setError(e.message));
+  }, [app]);
   if (error) return <main className="page"><p role="alert">{error}</p></main>;
-  return access ? <Console access={access} demo /> : <main className="page"><p>Opening the console…</p></main>;
+  return (
+    <>
+      <div className="which" role="group" aria-label="App to watch">
+        {(["shop", "town"] as const).map((a) => <button key={a} aria-pressed={app === a} onClick={() => setApp(a)}>{a === "shop" ? "Online shop" : "Town portal"}</button>)}
+      </div>
+      {access ? <Console key={access.base} access={access} demo /> : <main className="page"><p>Opening the console…</p></main>}
+    </>
+  );
 }
 
 function App() {
@@ -49,9 +59,9 @@ function App() {
           </nav>
         )}
       </header>
-      {standalone ? <Console /> : path === "/console" ? <DemoConsole /> : path === "/results" ? <Results /> : <Demo openConsole={go("/console")} />}
+      {standalone ? <Console /> : path === "/console" ? <DemoConsole /> : path === "/results" ? <Results /> : <Demo key={path === "/town" ? "town" : "shop"} app={path === "/town" ? APPS.town : APPS.shop} openConsole={go("/console")} />}
       <footer>
-        <p>Nilgaon is a made-up town. Every name, number and record here is invented.</p>
+        <p>Nilgaon and its shop are made up. Every name, number and order here is invented.</p>
       </footer>
     </>
   );

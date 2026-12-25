@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { clock, KIND, send, type GuardEvent } from "./api";
+import { Rules, short } from "./Rules";
 import { Timeline } from "./Timeline";
 
 export type Access = { base: string; token: string };
@@ -12,7 +13,6 @@ const MODES = [
 ] as const;
 
 const ACTION = { blocked: "Stopped", would_block: "Would stop", noted: "Noted" };
-const step = (name: string) => name.replace(/^\w+ \/api/, "");
 
 function Finds({ items }: { items: Finding[] }) {
   const [lang, setLang] = useState<"python" | "node">("python");
@@ -43,27 +43,35 @@ function Finds({ items }: { items: Finding[] }) {
 }
 
 function Learned({ data }: { data: any }) {
-  if (!data?.trained_on?.requests) return <p className="empty-note">Not trained yet. Ownership checks work without training. For step and limit checks, run in watch mode first.</p>;
+  if (!data?.trained_on?.requests) return <p className="empty-note">Nothing learned yet. Ownership checks work without it. For order, role and limit checks, run in watch mode first.</p>;
   return (
     <>
       <p>From {data.trained_on.requests.toLocaleString()} normal requests by {data.trained_on.people} people. Nobody wrote these rules. They are saved as a plain file you can read and edit.</p>
-      <ul className="rules">
-        {data.order.map((r: any) => <li key={r.endpoint}><code>{step(r.endpoint)}</code> only after <code>{step(r.needs[0])}</code><span>true in all {r.seen} cases seen</span></li>)}
-        {data.once.map((r: any) => <li key={r.endpoint}>Each <code>{r.field.split(".")[1]}</code> on <code>{step(r.endpoint)}</code> works once per person<span>never repeated in {r.seen} chances</span></li>)}
-        {data.failures.map((r: any) => <li key={r.endpoint}>At most {r.limit} wrong tries on <code>{step(r.endpoint)}</code> in ten minutes<span>from {r.seen} honest mistakes</span></li>)}
-        {data.custodians.map((r: string) => <li key={r}>The <b>{r.split("|")[0]}</b> role may use <code>{step(r.split("|")[1])}</code> on other people's records<span>it is their job</span></li>)}
-        {data.public.map((r: string) => <li key={r}><code>{step(r)}</code> is public<span>its replies never describe a person</span></li>)}
-      </ul>
+      <Rules data={data}>
+        {data.custodians.map((r: string) => <li key={r}>The <b>{r.split("|")[0]}</b> role may use <code>{short(r.split("|")[1])}</code> on other people's data<span>it is their job</span></li>)}
+        {data.public.map((r: string) => <li key={r}><code>{short(r)}</code> is public<span>its replies never describe a person</span></li>)}
+      </Rules>
+      <h3>What each kind of user usually does next</h3>
+      <div className="flows">
+        {[...new Set<string>(data.flows.map((f: any) => f.role))].map((role) => (
+          <table key={role}>
+            <caption>{role[0].toUpperCase() + role.slice(1)}</caption>
+            <thead><tr><th>After</th><th>Usually comes</th><th>How often</th></tr></thead>
+            <tbody>{data.flows.filter((f: any) => f.role === role).map((f: any) => <tr key={f.from}><td><code>{f.from.replace("/api", "")}</code></td><td><code>{f.to.replace("/api", "")}</code></td><td>{(f.share * 100).toFixed(0)}% of {f.seen}</td></tr>)}</tbody>
+          </table>
+        ))}
+      </div>
       {data.review.length > 0 && (
         <>
           <h3>Worth a look</h3>
-          <p>These were nearly always true, but not quite. Either there are honest exceptions, or someone was already misusing the app. Order and single-use patterns are not enforced until you add them to the file.</p>
+          <p>These were nearly always true, but not quite. Either there are honest exceptions, or someone was already misusing the app. Order, role and single-use patterns are not enforced until you add them to the file.</p>
           <ul className="rules">
             {data.review.map((r: any, i: number) => (
               <li key={i}>
-                {r.kind === "order" && <><code>{step(r.endpoint)}</code> after <code>{step(r.needs)}</code></>}
-                {r.kind === "once" && <>Each <code>{r.field.split(".")[1]}</code> on <code>{step(r.endpoint)}</code> used once</>}
-                {r.kind === "failures" && <>Someone made {r.worst} wrong tries in a row on <code>{step(r.endpoint)}</code></>}
+                {r.kind === "order" && <><code>{short(r.endpoint)}</code> after <code>{short(r.needs)}</code></>}
+                {r.kind === "role" && <>Only {r.roles.join(", ")} accounts use <code>{short(r.endpoint)}</code></>}
+                {r.kind === "once" && <>Each <code>{r.field.split(".")[1]}</code> on <code>{short(r.endpoint)}</code> used once</>}
+                {r.kind === "failures" && <>Someone made {r.worst} wrong tries in a row on <code>{short(r.endpoint)}</code></>}
                 <span>{r.kind === "failures" ? `limit kept at ${r.limit}` : `true ${(r.share * 100).toFixed(1)}% of the time, ${r.seen} cases`}</span>
               </li>
             ))}
@@ -72,6 +80,23 @@ function Learned({ data }: { data: any }) {
       )}
     </>
   );
+}
+
+/** Everything the guard knew when it decided, in the order a person would ask. */
+function Details({ event }: { event: GuardEvent }) {
+  const { missing, usual_roles, limit, tries, listed_by, foreign_fields, model } = event.evidence;
+  const object = event.object_id && `${event.object_type} ${event.object_id}`;
+  const rows: [string, string | undefined][] = [
+    ["Request", event.endpoint],
+    ["Account", `${event.subject}, ${event.role}`],
+    ["Session", event.session.slice(0, 8)],
+    ["About", object],
+    ["Expected", missing ? `${missing.join(" and ")} first` : usual_roles ? `A ${usual_roles.join(" or ")} account` : limit ? `At most ${limit} wrong tries` : foreign_fields?.length ? "Data about this person" : undefined],
+    ["Seen instead", missing ? "That step has not happened for this one" : usual_roles ? `A ${event.role} account` : tries ? `${tries} tries` : foreign_fields?.length ? `Someone else's ${foreign_fields.join(", ")}` : undefined],
+    ["ID came from", listed_by],
+    ["Sequence model", model && `${model.agrees ? "Also finds it unusual" : "Did not find it unusual"} (${model.surprise}, usual limit ${model.usual_limit})`],
+  ];
+  return <dl className="details">{rows.map(([k, v]) => v && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
 
 export function Console({ access: given, demo = false }: { access?: Access; demo?: boolean }) {
@@ -158,7 +183,7 @@ export function Console({ access: given, demo = false }: { access?: Access; demo
         </fieldset>
       </div>
       {problem && <p role="alert" className="ended">{problem}</p>}
-      {demo && !events.length && <p className="empty-note">This console watches your own copy of the town. Go to Try it, turn the guard on and run a script, then come back.</p>}
+      {demo && !events.length && <p className="empty-note">This console watches your own copy of the app. Go to its page, turn the guard on and run a script, then come back.</p>}
 
       <section><h2>Sessions that were stopped</h2><Timeline events={events} onPick={setSession} /></section>
       <section><h2>Endpoints to fix</h2><p>The guard is a safety net. These are the places in the code that need the real fix.</p><Finds items={finds} /></section>
@@ -173,9 +198,10 @@ export function Console({ access: given, demo = false }: { access?: Access; demo
                 <tr key={e.id}>
                   <td>{clock(e.ts)}</td>
                   <td><span className={`act ${e.action}`}>{ACTION[e.action]}</span> {KIND[e.kind] ?? e.kind}</td>
-                  <td>{e.subject.slice(0, 18)}</td>
+                  <td>{e.subject.slice(0, 18)}<span className="role">{e.role}</span></td>
                   <td>{e.reason}
-                    {e.evidence.foreign_fields?.length > 0 && <> <button className="link" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? undefined : e.id)}>{open === e.id ? "Hide fields" : "Fields involved"}</button>{open === e.id && <code className="fields">{e.evidence.foreign_fields.join(", ")}</code>}</>}
+                    {" "}<button className="link" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? undefined : e.id)}>{open === e.id ? "Hide details" : "Details"}</button>
+                    {open === e.id && <Details event={e} />}
                   </td>
                 </tr>
               ))}

@@ -1,13 +1,13 @@
 # The guard as it would run in front of a real API.
 #   docker compose up --build
-#   portal through the guard  http://localhost:8080
-#   console                   http://localhost:8090  (token: PARCHI_ADMIN_TOKEN)
+#   shop through the guard  http://localhost:8080
+#   console                 http://localhost:8090  (token: PARCHI_ADMIN_TOKEN)
 services:
-  portal:
+  shop:
     build: .
-    command: uvicorn --factory demo.portal:create_app --host 0.0.0.0 --port 9000
+    command: uvicorn --factory demo.shop:create_app --host 0.0.0.0 --port 9000
     environment:
-      PORTAL_DATABASE_URL: postgresql://parchi:parchi@db/portal
+      DEMO_DATABASE_URL: postgresql://parchi:parchi@db/shop
     depends_on:
       db: { condition: service_healthy }
     healthcheck:
@@ -19,8 +19,9 @@ services:
     build: .
     command: python -m parchi --host 0.0.0.0 --port 8080 --console-port 8090
     environment:
-      PARCHI_UPSTREAM: http://portal:9000
-      PARCHI_OPENAPI: http://portal:9000/openapi.json
+      PARCHI_UPSTREAM: http://shop:9000
+      PARCHI_OPENAPI: http://shop:9000/openapi.json
+      PARCHI_PROFILE_PATH: profile/shop
       PARCHI_MODE: ${PARCHI_MODE:-enforce}
       PARCHI_REDIS_URL: redis://redis:6379/0
       PARCHI_DATABASE_URL: postgresql://parchi:parchi@db/parchi
@@ -30,7 +31,7 @@ services:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:8090:8090"
     depends_on:
-      portal: { condition: service_healthy }
+      shop: { condition: service_healthy }
       redis: { condition: service_healthy }
       db: { condition: service_healthy }
 
@@ -49,8 +50,8 @@ services:
       POSTGRES_PASSWORD: parchi
       POSTGRES_DB: parchi
     volumes:
-      - ./deploy/create-portal-db.sql:/docker-entrypoint-initdb.d/portal.sql:ro
+      - ./deploy/create-shop-db.sql:/docker-entrypoint-initdb.d/shop.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U parchi -d portal"]
+      test: ["CMD-SHELL", "pg_isready -U parchi -d shop"]
       interval: 2s
       retries: 30
