@@ -121,7 +121,7 @@ def test_failure_limit_leaves_room_above_the_worst_normal_streak():
 
 def test_numpy_model_matches_pytorch():
     torch = __import__("pytest").importorskip("torch")
-    model = SequenceModel.load("profile")
+    model = SequenceModel.load("profile/shop")
     names = list(model.vocab)
     gru = torch.nn.GRU(model._e.shape[1], model._size, batch_first=True)
     gru.load_state_dict(
@@ -143,5 +143,5 @@ def test_numpy_model_matches_pytorch():
 
 
 def test_profile_is_plain_json():
-    with open("profile/rules.json", encoding="utf-8") as f:
+    with open("profile/shop/rules.json", encoding="utf-8") as f:
         assert json.load(f)["order"]

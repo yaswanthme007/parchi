@@ -3,7 +3,7 @@
     python -m bench.latency                     # in-process store
     python -m bench.latency --redis redis://... # with Redis
 
-Each request is sent straight to the portal and through the guard, taking turns,
+Each request is sent straight to the shop and through the guard, taking turns,
 so machine noise hits both the same way.
 """
 
@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import json
 import os
+import platform
 import socket
 import subprocess
 import sys
@@ -21,7 +22,8 @@ import time
 
 import httpx
 
-from demo.data import PASSWORD, person
+from demo.data import PASSWORD
+from demo.shop import person
 
 
 def free_port() -> int:
@@ -39,13 +41,14 @@ def servers(redis: str | None):
         "PARCHI_MODE": "enforce",
         "PARCHI_OPENAPI": f"http://127.0.0.1:{portal}/openapi.json",
         "PARCHI_DATABASE_URL": "sqlite://",
+        "PARCHI_PROFILE_PATH": "profile/shop",
     }
     if redis:
         base["PARCHI_REDIS_URL"] = redis
     run = [sys.executable, "-m"]
     jobs = [
         subprocess.Popen(
-            [*run, "uvicorn", "--factory", "demo.portal:create_app", "--port", str(portal), "--log-level", "warning"]
+            [*run, "uvicorn", "--factory", "demo.shop:create_app", "--port", str(portal), "--log-level", "warning"]
         )
     ]
     try:
@@ -67,32 +70,73 @@ def wait_for(port: int) -> None:
     raise SystemExit(f"Nothing answered on port {port}")
 
 
-async def measure(portal: str, guard: str, rounds: int) -> dict:
-    times: dict[str, list[float]] = {"direct": [], "guarded": []}
-    async with httpx.AsyncClient(base_url=portal) as a, httpx.AsyncClient(base_url=guard) as b:
+def spread(values: list[float]) -> dict:
+    values = sorted(values)
+    return {f"p{q}": round(values[int(len(values) * q / 100)], 2) for q in (50, 95, 99)}
+
+
+def compare(direct: list[float], guarded: list[float]) -> dict:
+    out = {"direct": spread(direct), "guarded": spread(guarded)}
+    out["added"] = {q: round(out["guarded"][q] - out["direct"][q], 2) for q in ("p50", "p95", "p99")}
+    return {"requests": len(guarded), **out}
+
+
+async def measure(shop: str, guard: str, rounds: int, at_once: int = 16) -> dict:
+    async with httpx.AsyncClient(base_url=shop) as a, httpx.AsyncClient(base_url=guard) as b:
         login = {"username": person(0)["username"], "password": PASSWORD}
         who = {"authorization": "Bearer " + (await b.post("/api/login", json=login)).json()["token"]}
-        records = [r["record_id"] for r in (await b.get("/api/me/records", headers=who)).json()]
-        paths = ["/api/me", "/api/me/records", "/api/services", *(f"/api/records/{r}" for r in records)]
-        for i in range(rounds + 30):
-            for name, client in (("direct", a), ("guarded", b)) if i % 2 else (("guarded", b), ("direct", a)):
-                begin = time.perf_counter()
-                reply = await client.get(paths[i % len(paths)], headers=who)
-                reply.raise_for_status()
-                if i >= 30:  # warm-up
-                    times[name].append((time.perf_counter() - begin) * 1000)
-    out = {}
-    for name, values in times.items():
-        values.sort()
-        out[name] = {f"p{q}": round(values[int(len(values) * q / 100)], 2) for q in (50, 95, 99)}
-    out["added"] = {q: round(out["guarded"][q] - out["direct"][q], 2) for q in ("p50", "p95", "p99")}
-    return {"requests": rounds, **out}
+        mine = [o["order_id"] for o in (await b.get("/api/me/orders", headers=who)).json()]
+        reads = ["/api/me", "/api/me/orders", "/api/products", *(f"/api/orders/{o}" for o in mine)]
+
+        async def timed(client, i: int, write: bool) -> float:
+            begin = time.perf_counter()
+            if write:
+                url = f"/api/orders/{mine[i % len(mine)]}/address"
+                reply = await client.put(url, json={"address": f"{i} Lake Road"}, headers=who)
+            else:
+                reply = await client.get(reads[i % len(reads)], headers=who)
+            reply.raise_for_status()
+            return (time.perf_counter() - begin) * 1000
+
+        report = {}
+        for kind, write, n in (("reads", False, rounds), ("writes", True, rounds // 2)):
+            times: dict[str, list[float]] = {"direct": [], "guarded": []}
+            for i in range(n + 30):
+                for name, client in (("direct", a), ("guarded", b)) if i % 2 else (("guarded", b), ("direct", a)):
+                    took = await timed(client, i, write)
+                    if i >= 30:  # warm-up
+                        times[name].append(took)
+            report[kind] = compare(**times)
+
+        # Many requests in flight: how much one guard process can carry.
+        load = {}
+        for name, client in (("direct", a), ("guarded", b)):
+            begin, todo = time.perf_counter(), iter(range(rounds))
+
+            async def worker(client=client, todo=todo):
+                for i in todo:
+                    await timed(client, i, False)
+
+            await asyncio.gather(*(worker() for _ in range(at_once)))
+            load[name] = round(rounds / (time.perf_counter() - begin))
+        report["load"] = {"at_once": at_once, "requests_per_second": load}
+    return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--redis")
     parser.add_argument("--rounds", type=int, default=1500)
+    parser.add_argument("--out")
     args = parser.parse_args()
-    with servers(args.redis) as (portal_url, guard_url):
-        print(json.dumps(asyncio.run(measure(portal_url, guard_url, args.rounds)), indent=1))
+    with servers(args.redis) as (shop_url, guard_url):
+        report = asyncio.run(measure(shop_url, guard_url, args.rounds))
+    report = {
+        "store": "redis" if args.redis else "memory",
+        "machine": f"{platform.system()}, {os.cpu_count()} cores",
+        **report,
+    }
+    print(json.dumps(report, indent=1))
+    if args.out:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(report, f, indent=2)

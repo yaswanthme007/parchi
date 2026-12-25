@@ -7,22 +7,14 @@ Never deploy this without a guard, and never put real data in it.
 from __future__ import annotations
 
 import os
-import secrets
-import time
-from collections import defaultdict
 
-import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from . import data
+from .backend import Backend, Code
 from .data import applications, people, records, services, shares, waivers
-
-
-class Login(BaseModel):
-    username: str = Field(max_length=60)
-    password: str = Field(max_length=100)
 
 
 class Address(BaseModel):
@@ -41,44 +33,13 @@ class Document(BaseModel):
     title: str = Field(max_length=80)
 
 
-class Code(BaseModel):
-    code: str = Field(max_length=20)
-
-
 class Share(BaseModel):
     with_citizen_id: int
 
 
 def build(database_url: str = "sqlite://") -> FastAPI:
-    app = FastAPI(title="Nilgaon town portal (fictional)", version="1.0.0")
-    db = app.state.db = data.create(database_url)
-    key = os.environ.get("PORTAL_KEY") or secrets.token_hex(32)
-    otps: dict[int, str] = {}
-    app.state.otps = otps
-    counters: dict[str, int] = defaultdict(int)
-
-    def one(query) -> dict | None:
-        with db.connect() as c:
-            row = c.execute(query).first()
-        return dict(row._mapping) if row else None
-
-    def many(query) -> list[dict]:
-        with db.connect() as c:
-            return [dict(r._mapping) for r in c.execute(query)]
-
-    def write(statement):
-        with db.begin() as c:
-            return c.execute(statement)
-
-    async def me(authorization: str = Header(default="")) -> dict:
-        try:
-            claims = jwt.decode(authorization.removeprefix("Bearer "), key, algorithms=["HS256"])
-        except jwt.PyJWTError:
-            raise HTTPException(401, "Sign in first.") from None
-        user = one(select(people).where(people.c.citizen_id == int(claims["sub"])))
-        if not user:
-            raise HTTPException(401, "Sign in first.")
-        return user
+    base = Backend("Nilgaon town portal (fictional)", data.create(database_url), people, "citizen_id")
+    app, one, many, write, me = base.app, base.one, base.many, base.write, base.me
 
     async def clerk(user: dict = Depends(me)) -> dict:
         if user["role"] != "clerk":
@@ -101,24 +62,7 @@ def build(database_url: str = "sqlite://") -> FastAPI:
             "bank_account": owner["bank_account"],
         }
 
-    # ---- signing in ------------------------------------------------------
-
-    @app.post("/api/login")
-    async def login(form: Login):
-        user = one(select(people).where(people.c.username == form.username.lower()))
-        salt = f"{user['name'].split()[0]}{user['citizen_id'] - 5000}".lower() if user else "nobody"
-        if not user or not secrets.compare_digest(user["password"], data.hash_password(form.password, salt)):
-            raise HTTPException(401, "Wrong username or password.")
-        now = int(time.time())
-        claims = {
-            "sub": str(user["citizen_id"]),
-            "role": user["role"],
-            "name": user["name"],
-            "iat": now,
-            "exp": now + 8 * 3600,
-            "jti": secrets.token_hex(6),
-        }
-        return {"token": jwt.encode(claims, key, algorithm="HS256"), "name": user["name"], "role": user["role"]}
+    base.add_sign_in()
 
     @app.get("/api/me")
     async def profile(user: dict = Depends(me)):
@@ -250,21 +194,7 @@ def build(database_url: str = "sqlite://") -> FastAPI:
         write(update(applications).where(applications.c.application_id == application_id).values(status="Issued"))
         return {**row, "status": "Issued"}
 
-    # ---- one-time passwords ----------------------------------------------
-
-    @app.post("/api/otp/request")
-    async def request_otp(user: dict = Depends(me)):
-        otps[user["citizen_id"]] = f"{secrets.randbelow(10_000):04d}"
-        return {"sent": True, "to": "******" + user["phone"][-4:]}
-
-    @app.post("/api/otp/verify")
-    async def verify_otp(form: Code, user: dict = Depends(me)):
-        # FLAW 6: no limit on wrong guesses
-        counters["otp"] += 1
-        if not secrets.compare_digest(otps.get(user["citizen_id"], "none"), form.code):
-            raise HTTPException(422, "Wrong code.")
-        del otps[user["citizen_id"]]
-        return {"verified": True}
+    base.add_otp()  # FLAW 6: no limit on wrong guesses
 
     # ---- staff -----------------------------------------------------------
 

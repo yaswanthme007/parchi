@@ -1,27 +1,30 @@
-"""Builds a portal and a guard inside one process, so runs are quick and repeatable."""
+"""Builds a demo app and a guard inside one process, so runs are quick and repeatable."""
 
 from __future__ import annotations
 
 import httpx
 
-from demo.portal import build
+from bench.shop_traffic import SHOP
+from bench.traffic import TOWN, App
 from parchi.app import Guard
 from parchi.config import Settings
 from parchi.openapi import ApiMap
 
+APPS = {"shop": SHOP, "town": TOWN}
 
-def make(mode: str = "enforce", profile: str = "profile", **options) -> tuple:
-    portal = build()
+
+def make(app: App, mode: str = "enforce", profile: str | None = None, **options) -> tuple:
+    backend = app.build()
     settings = Settings(
-        upstream="http://portal",
+        upstream="http://app",
         mode=mode,
-        profile_path=profile,
+        profile_path=profile or f"profile/{app.name}",
         database_url="sqlite://",
         hash_key="bench-key",
         **options,
     )
-    guard = Guard(settings, transport=httpx.ASGITransport(app=portal), api=ApiMap.from_spec(portal.openapi()))
-    return portal, guard
+    guard = Guard(settings, transport=httpx.ASGITransport(app=backend), api=ApiMap.from_spec(backend.openapi()))
+    return backend, guard
 
 
 def client_for(app) -> httpx.AsyncClient:

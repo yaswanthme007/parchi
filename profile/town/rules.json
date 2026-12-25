@@ -1,0 +1,151 @@
+{
+  "custodians": [
+    "clerk|GET /api/records/{record_id}",
+    "clerk|PUT /api/records/{record_id}/address"
+  ],
+  "public": [
+    "GET /api/services/{service_id}"
+  ],
+  "free_input": [
+    "POST /api/records/{record_id}/shares|body.with_citizen_id"
+  ],
+  "order": [
+    {
+      "endpoint": "POST /api/applications/{application_id}/pay",
+      "object": "application",
+      "needs": [
+        "POST /api/applications/{application_id}/documents"
+      ],
+      "seen": 335
+    },
+    {
+      "endpoint": "POST /api/applications/{application_id}/confirm",
+      "object": "application",
+      "needs": [
+        "POST /api/applications/{application_id}/pay",
+        "POST /api/applications/{application_id}/documents"
+      ],
+      "seen": 362
+    },
+    {
+      "endpoint": "POST /api/applications/{application_id}/waiver",
+      "object": "application",
+      "needs": [
+        "POST /api/applications/{application_id}/documents"
+      ],
+      "seen": 79
+    }
+  ],
+  "once": [
+    {
+      "endpoint": "POST /api/applications/{application_id}/waiver",
+      "field": "body.code",
+      "seen": 48
+    },
+    {
+      "endpoint": "POST /api/otp/verify",
+      "field": "body.code",
+      "seen": 113
+    }
+  ],
+  "failures": [
+    {
+      "endpoint": "POST /api/otp/verify",
+      "limit": 7,
+      "seen": 71
+    }
+  ],
+  "roles": [
+    {
+      "endpoint": "GET /api/staff/queue",
+      "roles": [
+        "clerk"
+      ],
+      "seen": 108
+    }
+  ],
+  "flows": [
+    {
+      "role": "citizen",
+      "from": "POST /api/applications/{application_id}/pay",
+      "to": "POST /api/applications/{application_id}/confirm",
+      "share": 1.0,
+      "seen": 335
+    },
+    {
+      "role": "citizen",
+      "from": "POST /api/otp/request",
+      "to": "POST /api/otp/verify",
+      "share": 1.0,
+      "seen": 145
+    },
+    {
+      "role": "citizen",
+      "from": "GET /api/applications/{application_id}",
+      "to": "POST /api/applications/{application_id}/pay",
+      "share": 1.0,
+      "seen": 98
+    },
+    {
+      "role": "citizen",
+      "from": "POST /api/applications",
+      "to": "POST /api/applications/{application_id}/documents",
+      "share": 0.949,
+      "seen": 353
+    },
+    {
+      "role": "citizen",
+      "from": "GET /api/me/records",
+      "to": "GET /api/records/{record_id}",
+      "share": 0.878,
+      "seen": 526
+    },
+    {
+      "role": "citizen",
+      "from": "GET /api/me/shared",
+      "to": "GET /api/records/{record_id}",
+      "share": 0.835,
+      "seen": 103
+    },
+    {
+      "role": "clerk",
+      "from": "GET /api/me",
+      "to": "GET /api/staff/queue",
+      "share": 1.0,
+      "seen": 108
+    },
+    {
+      "role": "clerk",
+      "from": "GET /api/staff/queue",
+      "to": "GET /api/records/{record_id}",
+      "share": 1.0,
+      "seen": 108
+    },
+    {
+      "role": "clerk",
+      "from": "GET /api/records/{record_id}",
+      "to": "PUT /api/records/{record_id}/address",
+      "share": 1.0,
+      "seen": 109
+    },
+    {
+      "role": "clerk",
+      "from": "PUT /api/records/{record_id}/address",
+      "to": "GET /api/records/{record_id}",
+      "share": 1.0,
+      "seen": 87
+    }
+  ],
+  "review": [],
+  "trained_on": {
+    "requests": 7279,
+    "sessions": 901,
+    "people": 37,
+    "sequence": {
+      "steps_known": 28,
+      "held_out_loss": 0.986,
+      "held_out_sessions": 179,
+      "threshold": 6.16
+    }
+  }
+}

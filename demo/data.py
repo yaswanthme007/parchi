@@ -79,7 +79,7 @@ SERVICES = [
     ("Event permission", 250),
 ]
 PASSWORD = "demo-pass"
-CITIZENS, CLERKS = 60, 4
+CITIZENS, CLERKS = 60, 6
 
 
 def hash_password(password: str, salt: str) -> str:
@@ -105,13 +105,17 @@ def person(n: int) -> dict:
     }
 
 
-def create(url: str = "sqlite://"):
+def connect(url: str = "sqlite://"):
     options: dict = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         options["connect_args"] = {"check_same_thread": False}
         if url == "sqlite://":
             options["poolclass"] = StaticPool
-    db = create_engine(url.replace("postgresql://", "postgresql+psycopg://"), **options)
+    return create_engine(url.replace("postgresql://", "postgresql+psycopg://"), **options)
+
+
+def create(url: str = "sqlite://"):
+    db = connect(url)
     reset(db)
     return db
 

@@ -1,0 +1,166 @@
+{
+  "custodians": [
+    "support|GET /api/orders/{order_id}",
+    "support|POST /api/orders/{order_id}/refund",
+    "support|PUT /api/orders/{order_id}/address"
+  ],
+  "public": [
+    "GET /api/products/{product_id}"
+  ],
+  "free_input": [
+    "POST /api/orders/{order_id}/viewers|body.customer_id"
+  ],
+  "order": [
+    {
+      "endpoint": "POST /api/orders/{order_id}/pay",
+      "object": "order",
+      "needs": [
+        "PUT /api/orders/{order_id}/address"
+      ],
+      "seen": 515
+    },
+    {
+      "endpoint": "POST /api/orders/{order_id}/confirm",
+      "object": "order",
+      "needs": [
+        "PUT /api/orders/{order_id}/address",
+        "POST /api/orders/{order_id}/pay"
+      ],
+      "seen": 530
+    },
+    {
+      "endpoint": "DELETE /api/orders/{order_id}/viewers",
+      "object": "order",
+      "needs": [
+        "POST /api/orders/{order_id}/viewers"
+      ],
+      "seen": 20
+    }
+  ],
+  "once": [
+    {
+      "endpoint": "POST /api/orders/{order_id}/coupon",
+      "field": "body.code",
+      "seen": 59
+    },
+    {
+      "endpoint": "POST /api/otp/verify",
+      "field": "body.code",
+      "seen": 129
+    }
+  ],
+  "failures": [
+    {
+      "endpoint": "POST /api/otp/verify",
+      "limit": 7,
+      "seen": 77
+    }
+  ],
+  "roles": [
+    {
+      "endpoint": "GET /api/support/orders",
+      "roles": [
+        "support"
+      ],
+      "seen": 108
+    },
+    {
+      "endpoint": "POST /api/orders/{order_id}/refund",
+      "roles": [
+        "support"
+      ],
+      "seen": 115
+    }
+  ],
+  "flows": [
+    {
+      "role": "customer",
+      "from": "POST /api/orders/{order_id}/pay",
+      "to": "POST /api/orders/{order_id}/confirm",
+      "share": 1.0,
+      "seen": 486
+    },
+    {
+      "role": "customer",
+      "from": "GET /api/recent",
+      "to": "GET /api/products/{product_id}",
+      "share": 1.0,
+      "seen": 134
+    },
+    {
+      "role": "customer",
+      "from": "POST /api/otp/request",
+      "to": "POST /api/otp/verify",
+      "share": 1.0,
+      "seen": 161
+    },
+    {
+      "role": "customer",
+      "from": "GET /api/me/orders",
+      "to": "GET /api/orders/{order_id}",
+      "share": 0.857,
+      "seen": 523
+    },
+    {
+      "role": "customer",
+      "from": "POST /api/orders",
+      "to": "PUT /api/orders/{order_id}/address",
+      "share": 0.825,
+      "seen": 502
+    },
+    {
+      "role": "customer",
+      "from": "GET /api/products/{product_id}",
+      "to": "POST /api/orders",
+      "share": 0.772,
+      "seen": 329
+    },
+    {
+      "role": "support",
+      "from": "GET /api/me",
+      "to": "GET /api/support/orders",
+      "share": 1.0,
+      "seen": 108
+    },
+    {
+      "role": "support",
+      "from": "GET /api/support/orders",
+      "to": "GET /api/orders/{order_id}",
+      "share": 1.0,
+      "seen": 108
+    },
+    {
+      "role": "support",
+      "from": "POST /api/orders/{order_id}/refund",
+      "to": "GET /api/orders/{order_id}",
+      "share": 1.0,
+      "seen": 91
+    },
+    {
+      "role": "support",
+      "from": "PUT /api/orders/{order_id}/address",
+      "to": "GET /api/orders/{order_id}",
+      "share": 0.824,
+      "seen": 102
+    },
+    {
+      "role": "support",
+      "from": "GET /api/orders/{order_id}",
+      "to": "PUT /api/orders/{order_id}/address",
+      "share": 0.545,
+      "seen": 213
+    }
+  ],
+  "review": [],
+  "trained_on": {
+    "requests": 8295,
+    "sessions": 901,
+    "people": 37,
+    "sequence": {
+      "steps_known": 30,
+      "held_out_loss": 0.994,
+      "held_out_sessions": 179,
+      "threshold": 6.43
+    }
+  }
+}

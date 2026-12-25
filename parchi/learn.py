@@ -90,6 +90,7 @@ def learn_rules(rows: list[dict]) -> Profile:
         "sessions": len({r["session"] for r in rows}),
         "people": len({r["who"] for r in rows}),
     }
+    profile.index()  # ready to use at once, without saving and loading
     return profile
 
 

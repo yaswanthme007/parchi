@@ -30,6 +30,10 @@ class Profile:
     trained_on: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.index()
+
+    def index(self) -> None:
+        """Lookup tables for the lists above. Call again after changing them."""
         self.custodian_set = set(self.custodians)
         self.public_set = set(self.public)
         self.free_set = set(self.free_input)

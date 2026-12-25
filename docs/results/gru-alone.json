@@ -1,34 +1,86 @@
 {
- "honest": {
-  "flagged": 8,
-  "sessions": 150
- },
- "guess the OTP": {
-  "flagged": 10,
-  "sessions": 10
- },
- "read records in bulk": {
-  "flagged": 0,
-  "sessions": 10
- },
- "reuse a code": {
-  "flagged": 10,
-  "sessions": 10
- },
- "read one record": {
-  "flagged": 0,
-  "sessions": 10
- },
- "change someone's record": {
-  "flagged": 10,
-  "sessions": 10
- },
- "skip payment": {
-  "flagged": 10,
-  "sessions": 10
- },
- "swap the PAN": {
-  "flagged": 10,
-  "sessions": 10
- }
+  "endpoints only": {
+    "guess the OTP": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "hide an ID next to your own": {
+      "flagged": 0,
+      "sessions": 10
+    },
+    "honest": {
+      "flagged": 40,
+      "sessions": 150
+    },
+    "open an order from a public list": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "read one order": {
+      "flagged": 0,
+      "sessions": 10
+    },
+    "read orders in bulk": {
+      "flagged": 0,
+      "sessions": 10
+    },
+    "redirect someone's parcel": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "reuse a coupon": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "skip payment": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "use a staff-only action": {
+      "flagged": 10,
+      "sessions": 10
+    }
+  },
+  "with relationship evidence": {
+    "guess the OTP": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "hide an ID next to your own": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "honest": {
+      "flagged": 38,
+      "sessions": 150
+    },
+    "open an order from a public list": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "read one order": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "read orders in bulk": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "redirect someone's parcel": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "reuse a coupon": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "skip payment": {
+      "flagged": 10,
+      "sessions": 10
+    },
+    "use a staff-only action": {
+      "flagged": 10,
+      "sessions": 10
+    }
+  }
 }

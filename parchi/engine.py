@@ -294,6 +294,11 @@ class Engine:
                             call.unproven.remove(ref)
                         await self._give(call, [(ref.type, ref.value)], "own")
                         continue
+                    if seen.verdict == "none" and ref.where == "body":
+                        # Such as a product put in a basket: the app describes it, and it is nobody's.
+                        call.unproven.remove(ref)
+                        await self._give(call, [(ref.type, ref.value)], "own")
+                        continue
             elif ref in leads:
                 continue  # nothing to compare with, and the app did mention it
             await self._refuse(
@@ -590,13 +595,17 @@ class Engine:
         position, history = await self.store.remember(f"steps:{session}", step, 24, 3600)
         score = self.sequence.surprise(session, call.caller.role, position, history, step)
         odd = score > self.sequence.threshold and self.sequence.knows(step)
-        if odd and await self.store.incr(f"odd:{session}:{step}", 3600) == 1:
+        model = {"surprise": round(score, 2), "usual_limit": round(self.sequence.threshold, 2)}
+        refused = next((e for e in call.events if e.action != "noted"), None)
+        if refused:  # one line in the console, with the model's opinion next to the hard evidence
+            refused.evidence = {**refused.evidence, "model": {**model, "agrees": bool(odd)}}
+        elif odd and await self.store.incr(f"odd:{session}:{step}", 3600) == 1:
             self._note(
                 call,
                 "odd_sequence",
                 None,
                 f"{name} is an unusual next step for this kind of user.",
-                {"surprise": round(score, 2), "usual_limit": round(self.sequence.threshold, 2)},
+                model,
             )
             # The model only backs up other evidence. On its own it never slows anyone down.
             if await self.risk(session) >= RISK["probe"]:
