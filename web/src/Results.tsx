@@ -55,7 +55,7 @@ export function Results() {
         <ul className="plain">
           <li>If a reply does not say whose record it is, the guard cannot be sure. It notes it, and lets you choose whether to block.</li>
           <li>Staff who are allowed to open anyone's record can still misuse that. The guard learns the role, not the reason.</li>
-          <li>It learns from normal traffic. If attacks are already common while it watches, it may learn them as normal, so read the rules before you enforce them.</li>
+          <li>It learns from normal traffic. If attacks were already in it, patterns that are only nearly always true are shown to a person instead of being enforced.</li>
           <li>It reads JSON over HTTP. GraphQL, gRPC and file contents are not covered.</li>
         </ul>
       </section>

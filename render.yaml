@@ -1,0 +1,8 @@
+# Free hosting for the demo site: https://render.com, New, Blueprint, pick this repository.
+services:
+  - type: web
+    name: parchi
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /

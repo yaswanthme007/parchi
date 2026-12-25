@@ -142,3 +142,5 @@ if __name__ == "__main__":
     if "--out" in sys.argv:
         with open(sys.argv[sys.argv.index("--out") + 1], "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2)
+    if not all(r["ok"] for r in report):
+        sys.exit("Some checks failed.")

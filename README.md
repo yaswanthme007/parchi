@@ -14,6 +14,8 @@ This flaw is called BOLA or IDOR. It is first in the OWASP API Security Top 10. 
 
 The real fix is an ownership check on every endpoint. Parchi is for the one that somebody forgot. It stops the leak now, and shows the team which code to fix.
 
+![A stranger's record is refused](docs/images/held.png)
+
 ## What it does
 
 Parchi sits in front of an existing API. The app's code does not change.
@@ -35,7 +37,36 @@ It covers the whole brief: OpenAPI ingestion, learned per-role sequences, object
 
 All numbers come from the scripts in [`bench/`](bench) and are saved in [`docs/results/`](docs/results).
 
-<!-- results -->
+### On our own demo portal
+
+Simulated traffic: 450 honest sessions and 210 attacks of seven kinds, with random seeds that were not used for training or fixing bugs.
+
+| Defence | Attacks stopped | Normal requests blocked |
+|---|---|---|
+| No guard | 0.0% | 0 of 3,710 (0.00%) |
+| Rate limit only (60 a minute) | 0.0% | 0 of 3,710 (0.00%) |
+| Parchi without the reply check | 100.0% | 27 of 3,710 (0.73%) |
+| Parchi before it has learned anything | 57.1% | 206 of 3,707 (5.56%) |
+| **Parchi** | 100.0% | 0 of 3,710 (0.00%) |
+
+We wrote both the guard and the attacks, so read 100% as "it does what we designed it to do", not as a promise about real traffic.
+
+### On two apps we did not write
+
+VAmPI and OWASP Juice Shop, with no training and no settings: 6 of 6 attacks that work on the bare apps were stopped, and 17 of 17 normal actions went through. CI repeats this on every push.
+
+### Speed
+
+| Store | Added, typical request | Added, 95th percentile |
+|---|---|---|
+| In memory | 4.0 ms | 4.9 ms |
+| Redis, through Docker on Windows | 16.3 ms | 36.9 ms |
+
+Measured on a laptop over real sockets. The Redis row was taken on an earlier version and includes Docker Desktop's slow port forwarding. CI measures it on Linux.
+
+### What the neural network adds
+
+On its own, with every other check off, the GRU noticed all 50 sessions that guessed OTPs, reused codes, changed someone's record, skipped payment or swapped a PAN. It noticed none of the 20 sessions that only read other people's records, and it also flagged 8 of 150 honest sessions. That is why it may only add weight to other evidence and never blocks alone.
 
 ## Try it
 
@@ -84,6 +115,8 @@ python -m bench.model gru         # what the GRU sees on its own
 python -m bench.external          # VAmPI and Juice Shop; see the top of that file
 ```
 
+![The console](docs/images/console.png)
+
 ## How it works
 
 | Part | File |
@@ -113,6 +146,7 @@ python -m bench.external          # VAmPI and Juice Shop; see the top of that fi
 - If a reply does not say whose record it is, the guard cannot be sure. It notes the request, and `PARCHI_UNCLEAR_READS=block` makes it strict.
 - Staff who may open anyone's record can still misuse that. The guard learns the role, not the reason.
 - Steps and limits come from normal traffic. If attacks were in it, patterns that are "nearly always true" go to a person for review instead of being enforced. In our test with 5% attack sessions, that is what happened to the payment rule.
+- Wrong OTP tries are counted per account, so signing in again does not reset them. The real owner of a misused account is locked out of that one step for a while too.
 - An app that lists everyone's records to a few early users looks like sharing until at least three people have seen the same item.
 - It reads JSON over HTTP. GraphQL, gRPC and file contents are not covered.
 - Simulated people are tidier than real ones. Expect some false blocks in real life, and use shadow mode first.

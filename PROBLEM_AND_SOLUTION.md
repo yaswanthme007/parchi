@@ -4,7 +4,7 @@
 **Domain:** Cybersecurity
 **Official problem (#7):** Behavioural API Business-Logic Abuse and BOLA/IDOR Detection Engine
 
-> Status: this is a plan. Nothing here has been built or measured yet.
+> Status: built and measured. The product is called **Parchi**. See [README.md](README.md) to run it.
 
 ---
 
@@ -80,8 +80,8 @@ User  --->  Our guard  --->  Existing API  --->  Database
 1. **Remember IDs.** When the server gives a user a list or creates a record for them, the guard notes those IDs for that user.
 2. **Question unknown IDs.** If a user asks for an ID they were never given, the request becomes suspicious. It is not blocked on this alone.
 3. **Check the reply.** The guard holds the response and looks for another person's identity details. If found, the reply is blocked.
-4. **Protect changes.** For edit and delete requests, damage happens before a reply exists. Unknown IDs are therefore stopped *before* they reach the API.
-5. **Learn normal steps.** A sequence model learns usual behaviour per role, then flags skipped payment, OTP guessing and coupon reuse.
+4. **Protect changes.** For edit and delete requests, damage happens before a reply exists. So the guard first looks the record up as that same user. If it is not theirs, the change never reaches the API.
+5. **Learn normal steps.** Readable rules are learned from normal traffic per role: which step comes first, which codes are used once, how many wrong tries are normal. A small neural network adds weight when a sequence looks odd.
 6. **Respond in proportion.** Alert only, slow down, block, or end the session, depending on risk.
 7. **Help fix the cause.** The dashboard names the endpoint that leaked and suggests the missing ownership check.
 
@@ -92,8 +92,8 @@ User  --->  Our guard  --->  Existing API  --->  Database
 | ID was given to this user | Allow |
 | Unknown ID, reply contains the user's own data | Allow and remember |
 | Unknown ID, reply contains another person's data | Block and alert |
-| Unknown ID, reply is unclear | Follow policy: alert in shadow mode, or hold for review |
-| Unknown ID on edit or delete | Stop before it reaches the API |
+| Unknown ID, reply is unclear | Note it and allow, or block if the owner chose the strict setting |
+| Unknown ID on edit or delete | Look the record up first, as that user. If it is not theirs, the change never reaches the API |
 | Many unknown IDs in a short time | Slow down, then end the session |
 
 ### Example alert
@@ -113,7 +113,7 @@ User  --->  Our guard  --->  Existing API  --->  Database
 - **arXiv 2611.00738 (October 2026)** also learns access rights from traffic. It reports 100% recall with 33.65% false positives, on simulated data only. It did not measure end-to-end proxy delay or test on OWASP crAPI or VAmPI.
 - **Intelligent API Security Gateway (GitHub, PR #47)** compares a configured owner field with the logged-in user. It does not cover edit or delete requests.
 
-We will credit both. Our goal is fewer false alarms, a test on a real open-source vulnerable app, and a measured delay.
+We credit both. We measured false alarms and delay, and tested on two open-source vulnerable apps.
 
 ---
 
@@ -129,18 +129,17 @@ We will credit both. Our goal is fewer false alarms, a test on a real open-sourc
 
 ---
 
-## 7. How we will measure it
+## 7. What we measured
 
-| Metric | Meaning |
+| Metric | Result |
 |---|---|
-| Attack recall | Share of attacks caught |
-| False-block rate | Share of normal requests wrongly blocked |
-| Added p95 latency | Extra delay for the slowest 5% of requests |
+| Attacks stopped | 100% of 210 simulated attacks |
+| Normal requests blocked | 0 of 3,710 |
+| Same guard without the reply check | 27 of 3,710 normal requests blocked |
+| Added delay, in-memory store | 4.0 ms typical, 4.9 ms at the 95th percentile |
+| VAmPI and Juice Shop, no training | 6 of 6 attacks stopped, 17 of 17 normal actions allowed |
 
-**Compare against:** no guard, rate limiting only, and ID memory without the response check.
-**Test on:** our mock portal and one open-source vulnerable API (OWASP crAPI or VAmPI).
-
-Only measured results go in the README, deck and video.
+We wrote both the guard and the simulated attacks. Real traffic is messier, so some false blocks should be expected there.
 
 ---
 
@@ -159,21 +158,16 @@ Only measured results go in the README, deck and video.
 
 ## 9. Scope
 
-**Must have**
-- Mock portal with planted flaws
-- Guard with ID memory and response check
-- Protection for edit and delete requests
-- Workflow model
-- Dashboard with reasons and suggested fix
-- Automated tests and measured results
-- Hosted demo link
-
-**If time allows**
-- Reading OpenAPI files to find endpoints automatically (requested in the brief, so do this first)
-- Second open-source test app
-- Hindi and Telugu alerts
+**Built**
+- Mock portal with six planted flaws
+- Guard with ID memory, reply check, and protection for changes
+- OpenAPI reading, learned rules per role, and a small sequence model
+- Slow-down, session ending, shadow mode
+- Console with timeline, reasons and suggested code fix
+- Automated tests, benchmark, tests on two outside apps
 
 **Not included**
+- GraphQL, gRPC and file contents
 - Testing real websites
 - Real personal data or real government branding
 

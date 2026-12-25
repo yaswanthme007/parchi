@@ -223,12 +223,12 @@
         }
       },
       "normal_requests": 3707,
-      "false_blocks": 227,
-      "false_block_rate": 0.06123550040463987,
+      "false_blocks": 206,
+      "false_block_rate": 0.05557054221742649,
       "normal_sessions": 450,
       "sessions_hurt": 84,
       "false_block_reasons": {
-        "staff opens a record": 128,
+        "staff opens a record": 107,
         "staff corrects an address": 68,
         "POST /api/records/182/shares": 3,
         "POST /api/records/188/shares": 2,

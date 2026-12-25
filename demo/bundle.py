@@ -141,7 +141,8 @@ async def send_crowd(name: str):
     async with room.busy:
         transport = httpx.ASGITransport(app=room.apps["guarded"])
         async with httpx.AsyncClient(transport=transport, base_url="http://guard") as client:
-            result = await traffic.run(client, room.portal, secrets.randbelow(10**6), normal=40, codes=False)
+            # Ravi (person 0) is left out. His account may still be locked after the OTP script.
+            result = await traffic.run(client, room.portal, secrets.randbelow(10**6), normal=40, codes=False, skip=0)
     stopped = [s for s in result.shots if s.status in (404, 409, 429)]
     return {"visits": result.sessions, "requests": len(result.shots), "stopped": len(stopped)}
 

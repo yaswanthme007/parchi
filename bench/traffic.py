@@ -253,7 +253,9 @@ def ownership(portal) -> tuple[dict, dict]:
     return own, shared
 
 
-async def run(client, portal, seed: int, normal: int, attacks_each: int = 0, codes: bool = True) -> Result:
+async def run(
+    client, portal, seed: int, normal: int, attacks_each: int = 0, codes: bool = True, skip: int = -1
+) -> Result:
     rng, otps = random.Random(seed), portal.state.otps
     own, shared = ownership(portal)
     result = Result(own=own, shared=shared, used_codes=set() if codes else set(range(CITIZENS)))
@@ -266,6 +268,8 @@ async def run(client, portal, seed: int, normal: int, attacks_each: int = 0, cod
             role
         ]
         n = first + rng.randrange(count)
+        if n == skip:
+            n += 1
         visitor = Visitor(client, n, rng, result, otps)
         if role == "clerk":
             await normal_clerk(visitor)

@@ -27,14 +27,15 @@ const SCRIPTS: { name: string; about: string; run: (kit: Kit) => Promise<Outcome
     about: "A script opens record after record, the way real leaks happen.",
     async run({ call, log, mine }) {
       let taken = 0;
+      const people = new Set<string>();
       for (let id = 120; id < 135; id++) {
         if (mine.includes(id)) continue;
         const r = await call("GET", `/api/records/${id}`);
-        if (got(r)) taken++;
+        if (got(r)) { taken++; people.add(r.data.pan); }
         log({ method: "GET", path: `/api/records/${id}`, status: r.status, note: got(r) ? `${r.data.holder_name}, ${r.data.pan}` : r.data.detail, bad: got(r) });
       }
       return taken
-        ? { tone: "leak", title: `${taken} people's details copied`, text: "Names, PAN, phone and bank account numbers. Every request looked normal." }
+        ? { tone: "leak", title: `${taken} records copied`, text: `Names, PAN, phone and bank account numbers of ${people.size} people. Every request looked normal.` }
         : { tone: "stopped", title: "Nothing copied", text: "The first tries found nothing. Then the guard slowed the session down and ended it." };
     },
   },

@@ -1,0 +1,34 @@
+{
+ "honest": {
+  "flagged": 8,
+  "sessions": 150
+ },
+ "guess the OTP": {
+  "flagged": 10,
+  "sessions": 10
+ },
+ "read records in bulk": {
+  "flagged": 0,
+  "sessions": 10
+ },
+ "reuse a code": {
+  "flagged": 10,
+  "sessions": 10
+ },
+ "read one record": {
+  "flagged": 0,
+  "sessions": 10
+ },
+ "change someone's record": {
+  "flagged": 10,
+  "sessions": 10
+ },
+ "skip payment": {
+  "flagged": 10,
+  "sessions": 10
+ },
+ "swap the PAN": {
+  "flagged": 10,
+  "sessions": 10
+ }
+}
