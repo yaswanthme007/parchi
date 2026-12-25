@@ -15,9 +15,9 @@
 ### Example
 
 1. Ravi logs in with his own correct password.
-2. He opens his own record: `GET /records/101`.
-3. He changes the ID and asks for `GET /records/102`, which belongs to Priya.
-4. The server checks "Is Ravi logged in?" He is. It never checks "Does record 102 belong to Ravi?"
+2. He opens his own order: `GET /orders/1001`.
+3. He changes the ID and asks for `GET /orders/1002`, which belongs to Priya.
+4. The server checks "Is Ravi logged in?" He is. It never checks "Does order 1002 belong to Ravi?"
 5. Ravi sees Priya's private details.
 
 The request can come from the browser, a mobile app or a tool like Postman. The ID can be in the URL or hidden inside the request. The browser is not the problem; the missing check on the server is.
@@ -29,6 +29,7 @@ This flaw is called **BOLA** (Broken Object Level Authorization) or **IDOR** (In
 - Skipping a step, such as confirming an order without paying
 - Guessing OTPs again and again
 - Reusing a one-time coupon
+- Calling a staff-only action, such as a refund, from a customer account
 
 These requests also look valid one at a time. The abuse shows only in the sequence.
 
@@ -77,11 +78,11 @@ User  --->  Our guard  --->  Existing API  --->  Database
 
 ### How it works
 
-1. **Remember IDs.** When the server gives a user a list or creates a record for them, the guard notes those IDs for that user.
+1. **Remember IDs.** When the server gives a user a list or creates a record for them, the guard notes those IDs for that user, and how strong the evidence is: theirs, shared with them, or only mentioned. A mention is not permission.
 2. **Question unknown IDs.** If a user asks for an ID they were never given, the request becomes suspicious. It is not blocked on this alone.
 3. **Check the reply.** The guard holds the response and looks for another person's identity details. If found, the reply is blocked.
 4. **Protect changes.** For edit and delete requests, damage happens before a reply exists. So the guard first looks the record up as that same user. If it is not theirs, the change never reaches the API.
-5. **Learn normal steps.** Readable rules are learned from normal traffic per role: which step comes first, which codes are used once, how many wrong tries are normal. A small neural network adds weight when a sequence looks odd.
+5. **Learn normal steps.** Readable rules are learned from normal traffic per role: which step comes first, which codes are used once, how many wrong tries are normal, which actions only staff use. A small neural network adds weight when a sequence looks odd.
 6. **Respond in proportion.** Alert only, slow down, block, or end the session, depending on risk.
 7. **Help fix the cause.** The dashboard names the endpoint that leaked and suggests the missing ownership check.
 
@@ -89,7 +90,9 @@ User  --->  Our guard  --->  Existing API  --->  Database
 
 | Situation | Action |
 |---|---|
-| ID was given to this user | Allow |
+| The app showed that the ID is theirs | Allow |
+| The app listed someone else's ID for them (sharing) | Allow reading, not changing. Ask the list again each time, so withdrawn sharing stops at once |
+| The ID was only mentioned, such as in a public list | Treat it like an unknown ID |
 | Unknown ID, reply contains the user's own data | Allow and remember |
 | Unknown ID, reply contains another person's data | Block and alert |
 | Unknown ID, reply is unclear | Note it and allow, or block if the owner chose the strict setting |
@@ -98,7 +101,7 @@ User  --->  Our guard  --->  Existing API  --->  Database
 
 ### Example alert
 
-> Blocked: this user asked for record 102, which the server never gave them. The reply contained another person's details. `GET /records/{id}` appears to be missing an ownership check.
+> Blocked: this user asked for order 1002, which the server never gave them. The reply contained another person's details. `GET /orders/{id}` appears to be missing an ownership check.
 
 ---
 
@@ -119,13 +122,14 @@ We credit both. We measured false alarms and delay, and tested on two open-sourc
 
 ## 6. Demo (3 minutes)
 
-1. Show a mock citizen portal with fake data.
-2. Log in as Ravi and change one ID. Priya's record leaks.
+1. Show a mock online shop with fake data.
+2. Log in as Ravi and change one number. A stranger's order opens.
 3. Turn the guard on and repeat. The leak is blocked.
-4. Run a script that tries many IDs. The session is ended.
-5. Try to skip the payment step. It is flagged.
-6. Show a normal user working without interruption.
-7. Open the dashboard: reason, timeline and suggested fix.
+4. Run a script that copies 15 orders. The session is ended.
+5. Skip the payment, reuse a coupon, and refund yourself. All are stopped, and the database shows nothing changed.
+6. Make the guard forget its rules, then watch it learn them again.
+7. Show normal customers working without interruption.
+8. Open the console: reason, timeline and suggested fix.
 
 ---
 
@@ -133,11 +137,11 @@ We credit both. We measured false alarms and delay, and tested on two open-sourc
 
 | Metric | Result |
 |---|---|
-| Attacks stopped | 100% of 210 simulated attacks |
-| Normal requests blocked | 0 of 3,710 |
-| Same guard without the reply check | 27 of 3,710 normal requests blocked |
-| Added delay, in-memory store | 4.0 ms typical, 4.9 ms at the 95th percentile |
-| VAmPI and Juice Shop, no training | 6 of 6 attacks stopped, 17 of 17 normal actions allowed |
+| Attack sessions stopped | 270 of 270 on the shop, 210 of 210 on the town portal |
+| Honest requests blocked | 0 of 8,523 |
+| Same guard without the reply check | 23 of 8,523 honest requests blocked, and one attack type gets through |
+| Added delay, in-memory store | 1.8 ms typical, 2.0 ms at the 95th percentile |
+| VAmPI and Juice Shop, no training (earlier version) | 6 of 6 attacks stopped, 17 of 17 normal actions allowed |
 
 We wrote both the guard and the simulated attacks. Real traffic is messier, so some false blocks should be expected there.
 
@@ -159,7 +163,7 @@ We wrote both the guard and the simulated attacks. Real traffic is messier, so s
 ## 9. Scope
 
 **Built**
-- Mock portal with six planted flaws
+- Mock online shop with six planted flaws, and a town portal as a second example
 - Guard with ID memory, reply check, and protection for changes
 - OpenAPI reading, learned rules per role, and a small sequence model
 - Slow-down, session ending, shadow mode
@@ -178,7 +182,7 @@ We wrote both the guard and the simulated attacks. Real traffic is messier, so s
 - Shared records and bookmarked links can look suspicious. Shadow mode and "allow and remember" reduce this.
 - The guard needs some normal traffic before it knows users well.
 - If a reply has no identity details, the response check cannot decide alone.
-- If the app itself lists other people's IDs, the guard may treat them as legitimately given.
+- If the app mentions an ID and its record names no owner, the guard cannot tell a careless mention from a real one.
 - It is a safety net, not a replacement for ownership checks in the code.
 
 ---
