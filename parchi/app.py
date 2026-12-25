@@ -153,6 +153,8 @@ def console_app(guard: Guard, open_view: bool = False, web: str | None = None) -
             "once": p.once,
             "failures": p.failures,
             "custodians": p.custodians,
+            "roles": p.roles,
+            "flows": p.flows,
             "public": p.public,
             "free_input": p.free_input,
             "review": p.review,

@@ -121,7 +121,7 @@ def slips(name: str, subject: str):
     for key, (_, value) in list(room_or_404(name).guard.store._data.items()):
         if key.startswith(start):
             kind, _, item = key[len(start) :].partition(":")
-            strength, _, via = value.partition("|")
+            strength, via, *_ = value.split("|")
             out.append({"type": kind, "id": item, "strength": strength, "via": via})
     return [s for s in out if s["type"] != "*"]
 

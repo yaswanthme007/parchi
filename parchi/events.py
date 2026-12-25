@@ -184,7 +184,7 @@ class EventLog:
 
     def leaks(self) -> list[dict]:
         """Endpoints that need an ownership or step check, worst first."""
-        kinds = ("foreign_read", "unproven_write", "skipped_step", "repeat_use", "too_many_failures")
+        kinds = ("foreign_read", "unproven_write", "skipped_step", "repeat_use", "too_many_failures", "wrong_role")
         return self._rows(
             select(
                 events.c.endpoint,

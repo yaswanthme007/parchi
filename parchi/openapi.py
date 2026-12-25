@@ -115,6 +115,11 @@ class ApiMap:
                 return endpoint
         return None
 
+    def shows(self, endpoint: Endpoint, kind: str) -> bool:
+        """Whether this endpoint's whole reply is one object of this kind."""
+        last = endpoint.segments[-1] if endpoint.segments else ""
+        return last.startswith("{") and ref_type(last[1:-1], list(endpoint.segments[:-1])) == kind
+
     def reader_of(self, kind: str) -> Endpoint | None:
         """The GET endpoint that shows one object of this kind, for a look before a write."""
         for endpoint in self.endpoints:

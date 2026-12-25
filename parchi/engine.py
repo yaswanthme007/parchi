@@ -1,6 +1,15 @@
 """The decisions. Nothing here knows about HTTP servers, so it is easy to test.
 
 A request passes `before`, goes to the app, then its reply passes `after`.
+
+A slip records how a person came by an ID, and not every way is worth the same:
+
+    own     the app showed that it is theirs, or they created it
+    listed  the app listed it for them and named someone else as the owner
+    seen    the app mentioned the ID and did not say whose it is
+
+Only `own` lets a change through. The other two are leads, and are checked again
+when they are used.
 """
 
 from __future__ import annotations
@@ -25,8 +34,8 @@ from .identity import (
 )
 from .openapi import SELF_PATHS, ApiMap, Endpoint
 from .profile import Profile
-from .refs import PERSONAL, Ref, in_request, issued_by
-from .sequence import SequenceModel
+from .refs import MAX_ISSUED, PERSONAL, Ref, in_request, issued_by
+from .sequence import SequenceModel, step_name
 from .store import Store
 
 READS = {"GET", "HEAD", "OPTIONS"}
@@ -38,6 +47,7 @@ RISK = {
     "foreign_read": 45,
     "unproven_write": 45,
     "skipped_step": 30,
+    "wrong_role": 30,
     "repeat_use": 15,  # an impatient double click looks the same
     "too_many_failures": 20,
     "probe": 12,
@@ -63,6 +73,33 @@ class Event:
     ts: float = field(default_factory=time.time)
 
 
+@dataclass(frozen=True)
+class Slip:
+    """How someone came by an ID. Stored as `strength|endpoint`, plus `|q` for a filtered list."""
+
+    strength: str
+    via: str
+    filtered: bool = False
+
+    @classmethod
+    def read(cls, text: str) -> Slip:
+        strength, via, *rest = text.split("|")
+        return cls(strength, via, bool(rest))
+
+    @property
+    def personal(self) -> bool:
+        """Came from a page about the person themselves, such as /me/shared."""
+        return bool(SELF_PATHS & set(self.via.lower().split("/")))
+
+    @property
+    def rank(self) -> int:
+        return {"own": 3, "listed": 2}.get(self.strength, int(self.personal))
+
+    def beats(self, old: Slip) -> bool:
+        """Between equals the first list stays on record, so it can be asked again later."""
+        return self.rank > old.rank or self.via == old.via
+
+
 @dataclass
 class Call:
     """One request on its way through the guard."""
@@ -73,7 +110,11 @@ class Call:
     body: dict | None
     claimed: Caller | None = None  # who the token says it is, before the app has vouched for it
     unproven: list[Ref] = field(default_factory=list)
-    listed: list[tuple[Ref, str]] = field(default_factory=list)  # slip exists, but for someone else's object
+    listed: list[tuple[Ref, Slip]] = field(default_factory=list)  # slip exists, but for someone else's object
+    seen: list[tuple[Ref, Slip]] = field(default_factory=list)  # slip exists, but the app never said whose it is
+    held: list[Ref] = field(default_factory=list)  # slip says it is theirs
+    slips: list[str] = field(default_factory=list)  # how each reference was held when the request arrived
+    filtered: bool = False  # the query string chose what to show, so a missing item means little
     claims: list[str] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
     refused: int | None = None  # HTTP status to answer with instead
@@ -127,6 +168,9 @@ class Engine:
             return call
         if self._ended(call):
             return call
+        await self._check_role(call, look)
+        if call.stop:
+            return call
         await self._sort_refs(call)
         if call.unproven and look and await self._introduce(call, look):
             await self._sort_refs(call)
@@ -167,6 +211,24 @@ class Engine:
             return call.stop
         return False
 
+    async def _check_role(self, call: Call, look: Look | None) -> None:
+        """Some actions were only ever used by one kind of account."""
+        rule = self.profile.role_by.get(call.endpoint.name)
+        if not rule or call.caller.role in rule["roles"]:
+            return
+        if look and await self._introduce(call, look) and call.caller.role in rule["roles"]:
+            return
+        allowed = " and ".join(rule["roles"])
+        await self._refuse(
+            call,
+            "wrong_role",
+            None,
+            # Someone the app has not vouched for may only need to sign in again.
+            403 if call.caller.signed_in and call.caller == call.claimed else 401,
+            f"A {call.caller.role} account used {call.endpoint.name}. In normal use only {allowed} accounts do.",
+            {"usual_roles": rule["roles"], "normal_examples": rule["seen"]},
+        )
+
     async def _too_risky(self, call: Call) -> bool:
         """Slow a suspicious session down. Anything it holds a slip for still opens."""
         if not call.unproven or call.risk < self.settings.throttle_at:
@@ -176,9 +238,10 @@ class Engine:
         return call.stop
 
     async def _sort_refs(self, call: Call) -> None:
-        """Split references into those with a slip and those without."""
+        """Sort references by what their slip is worth."""
         caller = call.caller
-        call.unproven, call.listed, pending = [], [], []
+        call.unproven, call.listed, call.seen, call.held, pending = [], [], [], [], []
+        call.slips = []
         for ref in call.refs:
             if f"{call.endpoint.name}|{ref.spot}" in self.profile.free_set:
                 continue
@@ -192,11 +255,15 @@ class Engine:
         keys += [self._slip(caller.subject, "*", r.value) for r in pending]
         found = await self.store.get_many(keys)
         for i, ref in enumerate(pending):
-            slip = found[i] or found[i + len(pending)]
+            text = found[i] or found[i + len(pending)]
+            slip = Slip.read(text) if text else None
+            call.slips.append(slip.strength if slip else "none")
             if slip is None:
                 call.unproven.append(ref)
-            elif slip.startswith("listed|"):
-                call.listed.append((ref, slip.split("|", 1)[1]))
+            elif slip.strength == "own":
+                call.held.append(ref)
+            else:
+                (call.listed if slip.strength == "listed" else call.seen).append((ref, slip))
 
     async def _check_write(self, call: Call, look: Look | None) -> None:
         """A change cannot be taken back, so an unproven one never reaches the app."""
@@ -205,13 +272,16 @@ class Engine:
                 self._note(call, "staff_lookup", ref, "Staff changed a record that was not in any list given to them.")
             call.unproven.clear()
             return
+        # A mention is not permission, so an ID that was only seen is checked like a new one.
+        leads = {ref: slip for ref, slip in call.seen}
         if not call.caller.signed_in:
             # Sign-up and guest forms carry IDs too, and a visitor cannot own anything yet.
             call.unproven = [ref for ref in call.unproven if ref.where != "body"]
-        for ref in list(call.unproven):
+        for ref in [*call.unproven, *leads]:
             reader = self.api.reader_of(ref.type)
             if reader and reader.name in self.profile.public_set:
-                call.unproven.remove(ref)
+                if ref not in leads:
+                    call.unproven.remove(ref)
                 continue
             seen = None
             if reader and look:
@@ -219,28 +289,37 @@ class Engine:
                 status, body = await look(path)
                 if status < 300:
                     seen = await self.identities.read(call.caller, body)
-                    if seen.verdict == "mine":
-                        call.unproven.remove(ref)
+                    if seen.verdict == "mine" or (ref in leads and seen.verdict != "foreign"):
+                        if ref not in leads:
+                            call.unproven.remove(ref)
                         await self._give(call, [(ref.type, ref.value)], "own")
                         continue
+            elif ref in leads:
+                continue  # nothing to compare with, and the app did mention it
             await self._refuse(
                 call,
                 "unproven_write",
                 ref,
                 404,
-                f"Tried to change {ref.type} {ref.shown}, which this user was never given."
+                (
+                    f"Tried to change {ref.type} {ref.shown}. {leads[ref].via} mentioned it, "
+                    "but that is not permission."
+                    if ref in leads
+                    else f"Tried to change {ref.type} {ref.shown}, which this user was never given."
+                )
                 + (" It belongs to someone else." if seen and seen.verdict == "foreign" else ""),
                 {"looked_first": seen is not None, "foreign_fields": seen.fields[:8] if seen else []},
             )
             return
-        for ref, via in call.listed:
+        for ref, slip in call.listed:
             await self._refuse(
                 call,
                 "unproven_write",
                 ref,
                 404,
-                f"Tried to change {ref.type} {ref.shown}. {via} listed it as someone else's.",
-                {"listed_by": via},
+                f"Tried to change {ref.type} {ref.shown}. {slip.via} listed it as someone else's, "
+                "which lets this user look but not change.",
+                {"listed_by": slip.via},
             )
             return
 
@@ -295,7 +374,7 @@ class Engine:
 
     # ---- reply -----------------------------------------------------------
 
-    async def after(self, call: Call, status: int, body) -> Call:
+    async def after(self, call: Call, status: int, body, look: Look | None = None) -> Call:
         ok = 200 <= status < 300
         if not ok:
             await self._after_failure(call, status)
@@ -305,13 +384,16 @@ class Engine:
             await self.store.drop(f"fails:{call.caller.subject}:{call.endpoint.name}")
         if body is not None:
             await self._learn_identity(call, body)
-            if call.unproven or call.listed or self.mode == "observe":
+            recheck = call.held and call.endpoint.method in READS and self.api.shows(call.endpoint, call.held[-1].type)
+            if call.unproven or call.listed or call.seen or recheck or self.mode == "observe":
                 call.reading = await self.identities.read(call.caller, body)
         trusted = True
-        if self.mode != "observe" and call.endpoint.method in READS and (call.unproven or call.listed):
-            trusted = await self._check_reply(call)
+        if self.mode != "observe" and call.endpoint.method in READS and call.reading:
+            trusted = await self._check_reply(call, body, look)
         if trusted and not call.stop:
             await asyncio.gather(self._issue(call, body), self._record_step(call, ok))
+        else:
+            await self._record_step(call, ok, done=False)
         return call
 
     async def _after_failure(self, call: Call, status: int) -> None:
@@ -326,13 +408,14 @@ class Engine:
             )
             await self._add_risk_once(call, "probe", ref)
 
-    async def _check_reply(self, call: Call) -> bool:
+    async def _check_reply(self, call: Call, body, look: Look | None) -> bool:
         """Second piece of evidence: whose data is in the reply?"""
         reading = call.reading or Reading()
+        foreign = {"foreign_fields": reading.fields[:8], "app_sent_it": True}
         if call.unproven:
             ref = call.unproven[0]
             if reading.verdict == "mine":
-                await self._give(call, [(r.type, r.value) for r in call.unproven], "own")
+                await self._give(call, self._shown_as_mine(call, body), "own")
                 return True
             if call.endpoint.name in self.profile.public_set and reading.verdict != "foreign":
                 return True
@@ -349,7 +432,7 @@ class Engine:
                     404,
                     f"Asked for {ref.type} {ref.shown}, which this user was never given. "
                     "The reply held another person's data.",
-                    {"foreign_fields": reading.fields[:8], "app_sent_it": True},
+                    foreign,
                 )
                 return False
             # The reply names nobody. Say so, and let policy decide.
@@ -371,24 +454,68 @@ class Engine:
                 )
                 await self._add_risk_once(call, "unclear_read", ref)
             return False
-        for ref, via in call.listed:
-            if reading.verdict != "foreign" or self._custodian(call):
-                continue
-            crowd = await self.store.size(f"crowd:{via}:{self._named(ref.type, ref.value)}")
-            audience = await self.store.size(f"audience:{via}")
-            if crowd >= CROWD and crowd * 2 > audience:
+        if reading.verdict == "mine" and call.seen:
+            await self._give(call, self._shown_as_mine(call, body), "own")
+        if reading.verdict != "foreign" or self._custodian(call):
+            return True
+        for ref, slip in [*call.listed, *call.seen]:
+            why = await self._why_not_shared(call, ref, slip, look)
+            if why:
+                await self.store.drop(self._slip(call.caller.subject, ref.type, ref.value))
                 await self._refuse(
                     call,
                     "foreign_read",
                     ref,
                     404,
-                    f"Opened {ref.type} {ref.shown}, which belongs to someone else. "
-                    f"{via} shows it to everyone, so being listed there proves nothing.",
-                    {"foreign_fields": reading.fields[:8], "app_sent_it": True, "listed_by": via},
+                    f"Opened {ref.type} {ref.shown}, which belongs to someone else. {why}",
+                    {**foreign, "listed_by": slip.via},
                 )
                 return False
-            self._note(call, "shared_read", ref, f"Opened someone else's {ref.type}. {via} had listed it for them.")
+            self._note(
+                call, "shared_read", ref, f"Opened someone else's {ref.type}. {slip.via} had listed it for them."
+            )
+        if call.held and not (call.listed or call.seen) and not reading.mine and _names_other_owner(call, body):
+            ref = call.held[-1]
+            await self.store.drop(self._slip(call.caller.subject, ref.type, ref.value))
+            await self._refuse(
+                call,
+                "foreign_read",
+                ref,
+                404,
+                f"Opened {ref.type} {ref.shown}, which used to be theirs. The app now names another owner.",
+                foreign,
+            )
+            return False
         return True
+
+    async def _why_not_shared(self, call: Call, ref: Ref, slip: Slip, look: Look | None) -> str:
+        """Someone else's object was opened through a list. Empty when that list still explains it."""
+        if slip.strength == "seen" and not slip.personal:
+            return f"{slip.via} mentions its ID without saying whose it is, and a mention is not permission."
+        crowd = await self.store.size(f"crowd:{slip.via}:{self._named(ref.type, ref.value)}")
+        audience = await self.store.size(f"audience:{slip.via}")
+        if crowd >= CROWD and crowd * 2 > audience:
+            return f"{slip.via} shows it to everyone, so being listed there proves nothing."
+        # Sharing can be withdrawn, so ask the list again instead of trusting an old slip.
+        if look and not slip.filtered and slip.via.startswith("GET ") and "{" not in slip.via:
+            endpoint, _ = self.api.match("GET", slip.via[4:])
+            status, body = await look(endpoint.template)
+            if status in (403, 404):
+                return f"{slip.via} is no longer open to them."
+            if status < 300:
+                now = [pair for _, ids in issued_by(self.api, endpoint, body) for pair in ids]
+                if len(now) < MAX_ISSUED and not {(ref.type, ref.value), ("*", ref.value)} & set(now):
+                    return f"{slip.via} listed it earlier but no longer does, so access was withdrawn."
+        return ""
+
+    def _shown_as_mine(self, call: Call, body) -> list[tuple[str, str]]:
+        """References this reply really is about. Any others in the request prove nothing."""
+        refs = [*call.unproven, *(ref for ref, _ in call.seen)]
+        if len(call.refs) == 1:
+            return [(ref.type, ref.value) for ref in refs]
+        shown = {pair for _, ids in issued_by(self.api, call.endpoint, body) for pair in ids}
+        shown |= {("*", value) for _, value in shown} if any(kind == "*" for kind, _ in shown) else set()
+        return [(ref.type, ref.value) for ref in refs if (ref.type, ref.value) in shown]
 
     async def _learn_identity(self, call: Call, body) -> None:
         token = find_token(body)
@@ -413,42 +540,56 @@ class Engine:
         if not items:
             return
         readings = await self.identities.read_many(caller, [item for item, _ in items])
-        own, listed, named = [], [], []
-        for (_, ids), reading in zip(items, readings):
-            (listed if reading.verdict == "foreign" else own).extend(ids)
+        proven = bool(call.refs) and not (call.unproven or call.listed or call.seen)
+        proven = proven or bool(call.reading and call.reading.verdict == "mine")
+        made = () if call.endpoint.method in READS or not isinstance(body, dict) else (body, *body.values())
+        own, listed, seen, named = [], [], [], []
+        for (item, ids), reading in zip(items, readings):
+            if reading.verdict == "foreign":
+                listed.extend(ids)
+            elif reading.verdict == "mine" or proven or any(item is part for part in made):
+                own.extend(ids)
+            else:
+                seen.extend(ids)
             if reading.verdict != "none":
                 named.extend(ids)
         # How many different people this endpoint shows an owned item to, its owner included.
         endpoint, ttl = call.endpoint.name, self.settings.slip_ttl
         crowd = [f"crowd:{endpoint}:{self._named(t, v)}" for t, v in dict.fromkeys(named)]
         # A reply to a proven request may mention other people's objects; those are second-hand.
-        fresh = [pair for pair in listed if pair not in set(own)]
+        mine = set(own)
+        fresh = [pair for pair in listed if pair not in mine]
+        rest = [pair for pair in seen if pair not in mine and pair not in set(fresh)]
         await asyncio.gather(
             self._give(call, own, "own", caller),
             self._give(call, fresh, "listed", caller),
+            self._give(call, rest, "seen", caller),
             self.store.add_many([*crowd, f"audience:{endpoint}"], caller.subject, ttl),
         )
 
     async def _give(self, call: Call, ids: list[tuple[str, str]], strength: str, caller: Caller | None = None) -> None:
         subject = (caller or call.caller).subject
         keys = [self._slip(subject, t, v) for t, v in dict.fromkeys(ids)]
-        if strength == "listed" and keys:  # never downgrade a real slip
+        slip = Slip(strength, call.endpoint.name, call.filtered)
+        if strength != "own" and keys:  # never replace a slip with a weaker one
             have = await self.store.get_many(keys)
-            keys = [k for k, slip in zip(keys, have) if not (slip and slip.startswith("own|"))]
-        await self.store.put_many({k: f"{strength}|{call.endpoint.name}" for k in keys}, self.settings.slip_ttl)
+            keys = [k for k, old in zip(keys, have) if not old or slip.beats(Slip.read(old))]
+        text = f"{strength}|{slip.via}" + ("|q" if slip.filtered else "")
+        await self.store.put_many(dict.fromkeys(keys, text), self.settings.slip_ttl)
 
-    async def _record_step(self, call: Call, ok: bool) -> None:
-        name = call.endpoint.name
-        if ok and call.endpoint.method not in READS:
+    async def _record_step(self, call: Call, ok: bool, done: bool = True) -> None:
+        name, write = call.endpoint.name, call.endpoint.method not in READS
+        if ok and done and write:
             for ref in call.refs:
                 await self.store.add(f"did:{self._named(ref.type, ref.value)}", name, self.settings.slip_ttl)
         if self.sequence is None or self.mode == "observe":
             return
-        step = f"{name} {'ok' if ok else 'fail'}"
+        verdict = call.reading.verdict if call.reading else None
+        step = step_name(name, ok, write, call.slips, verdict, self.sequence.evidence)
         session = call.caller.session
         position, history = await self.store.remember(f"steps:{session}", step, 24, 3600)
         score = self.sequence.surprise(session, call.caller.role, position, history, step)
-        odd = score > self.sequence.threshold and self.sequence.token(step)
+        odd = score > self.sequence.threshold and self.sequence.knows(step)
         if odd and await self.store.incr(f"odd:{session}:{step}", 3600) == 1:
             self._note(
                 call,
@@ -535,7 +676,15 @@ class Engine:
         refs = in_request(self.api, endpoint, params, query, body)
         body = body if isinstance(body, dict) else None
         caller, ended, risk = await self._state(claimed)
-        return Call(caller, endpoint, refs, body, claimed, ended=ended, risk=risk)
+        return Call(caller, endpoint, refs, body, claimed, ended=ended, risk=risk, filtered=bool(query))
+
+
+def _names_other_owner(call: Call, body) -> bool:
+    """The object itself carries an owner field, and it is not this person."""
+    facts = (
+        facts_in({k: v for k, v in body.items() if not isinstance(v, (dict, list))}) if isinstance(body, dict) else []
+    )
+    return any(f.kind == "owner" and f.value != call.caller.subject.lower() for f in facts)
 
 
 def _at(call: Call, spot: str) -> str | None:

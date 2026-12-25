@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .profile import Profile
+from .sequence import step_name
 
 MIN_PEOPLE = 3
 MIN_CALLS = 20
@@ -82,6 +83,8 @@ def learn_rules(rows: list[dict]) -> Profile:
     profile.order = learn_order(rows, profile.review)
     profile.once = learn_once(rows, set(free), profile.review)
     profile.failures = learn_failures(rows, profile.review)
+    profile.roles = learn_roles(rows, profile.review)
+    profile.flows = learn_flows(rows)
     profile.trained_on = {
         "requests": len(rows),
         "sessions": len({r["session"] for r in rows}),
@@ -177,23 +180,82 @@ def learn_failures(rows: list[dict], review: list[dict] | None = None) -> list[d
     ]
 
 
-def sessions_of(rows: list[dict]) -> list[list[str]]:
+def learn_roles(rows: list[dict], review: list[dict] | None = None) -> list[dict]:
+    """Endpoints that only a small group of accounts ever used, while everyone else had the chance."""
+    sessions: dict[str, set] = defaultdict(set)
+    people: dict[str, set] = defaultdict(set)
+    used: dict[str, Counter] = defaultdict(Counter)
+    users: dict[tuple, set] = defaultdict(set)
+    for row in rows:
+        if row["role"] == "visitor":
+            continue
+        sessions[row["role"]].add(row["session"])
+        people[row["role"]].add(row["who"])
+        if ok(row):
+            used[row["endpoint"]][row["role"]] += 1
+            users[(row["endpoint"], row["role"])].add(row["who"])
+    rules = []
+    for endpoint, by_role in sorted(used.items()):
+        n = sum(by_role.values())
+        rare = {role for role, k in by_role.items() if k / n <= 1 - NEARLY}
+        allowed = sorted(set(by_role) - rare)
+        others = [role for role in people if role not in allowed]
+        if n < MIN_CALLS or not others or sum(len(users[(endpoint, r)]) for r in allowed) < MIN_PEOPLE:
+            continue
+        # Silence means something only if many others were around, and there were more of them.
+        if sum(len(sessions[r]) for r in others) < 100:
+            continue
+        if sum(len(people[r]) for r in others) <= sum(len(people[r]) for r in allowed):
+            continue
+        if not rare:
+            rules.append({"endpoint": endpoint, "roles": allowed, "seen": n})
+        elif review is not None:
+            share = round(sum(by_role[r] for r in allowed) / n, 3)
+            review.append({"kind": "role", "endpoint": endpoint, "roles": allowed, "share": share, "seen": n})
+    return rules
+
+
+def learn_flows(rows: list[dict], top: int = 6) -> list[dict]:
+    """What each kind of user usually does next. Shown in the console, not enforced."""
+    after: dict[tuple, Counter] = defaultdict(Counter)
+    last: dict[str, str] = {}
+    for row in rows:
+        if row["role"] == "visitor" or not ok(row):
+            continue
+        before = last.get(row["session"])
+        if before and before != row["endpoint"]:
+            after[(row["role"], before)][row["endpoint"]] += 1
+        last[row["session"]] = row["endpoint"]
+    by_role: dict[str, list[dict]] = defaultdict(list)
+    for (role, before), nexts in after.items():
+        n = sum(nexts.values())
+        step, k = nexts.most_common(1)[0]
+        if n >= MIN_CALLS:
+            by_role[role].append({"role": role, "from": before, "to": step, "share": round(k / n, 3), "seen": n})
+    return [flow for role in sorted(by_role) for flow in sorted(by_role[role], key=lambda f: -f["share"])[:top]]
+
+
+def sessions_of(rows: list[dict], free: set[str] = frozenset(), evidence: bool = True) -> list[list[str]]:
     grouped: dict[str, list[str]] = {}
     for row in rows:
         if row["role"] == "visitor":
             continue
         steps = grouped.setdefault(row["session"], ["role:" + row["role"]])
-        steps.append(f"{row['endpoint']} {'ok' if ok(row) else 'fail'}")
+        slips = [r["slip"] for r in row["refs"] if f"{row['endpoint']}|{r['spot']}" not in free]
+        steps.append(step_name(row["endpoint"], ok(row), row["write"], slips, row["reply"], evidence))
     return [s for s in grouped.values() if len(s) > 2]
 
 
-def train_sequence(rows: list[dict], epochs: int = 60, seed: int = 7) -> tuple[dict, dict]:
+def train_sequence(
+    rows: list[dict], epochs: int = 60, seed: int = 7, free: set[str] = frozenset(), evidence: bool = True
+) -> tuple[dict, dict]:
+    """Predict each next step from the ones before it. No labels: the traffic itself is the answer key."""
     import torch
     from torch import nn
 
     torch.manual_seed(seed)
     torch.set_num_threads(4)
-    sessions = sessions_of(rows)
+    sessions = sessions_of(rows, free, evidence)
     order = np.random.default_rng(seed).permutation(len(sessions))
     held = [sessions[i] for i in order[: len(sessions) // 5]]
     train = [sessions[i] for i in order[len(sessions) // 5 :]]
@@ -229,6 +291,7 @@ def train_sequence(rows: list[dict], epochs: int = 60, seed: int = 7) -> tuple[d
         scores = losses(x)[x[:, 1:] > 0].numpy()
     arrays = {
         "vocab": np.array(names),
+        "evidence": np.bool_(evidence),
         # Loud enough to matter: about one normal step in a thousand goes above this.
         "threshold": np.float64(np.quantile(scores, 0.999)),
         "embed": embed.weight.detach().numpy(),
@@ -251,7 +314,7 @@ def train_sequence(rows: list[dict], epochs: int = 60, seed: int = 7) -> tuple[d
 def learn(paths: list[str], out: str) -> Profile:
     rows = read_traces(paths)
     profile = learn_rules(rows)
-    arrays, report = train_sequence(rows)
+    arrays, report = train_sequence(rows, free=profile.free_set)
     profile.trained_on["sequence"] = report
     profile.save(out)
     np.savez_compressed(Path(out) / "sequence.npz", **arrays)

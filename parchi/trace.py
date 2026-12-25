@@ -18,6 +18,7 @@ class Tracer:
 
     def write(self, call: Call, status: int, issued: list[tuple[str, str]]) -> None:
         listed = {id(ref) for ref, _ in call.listed}
+        seen = {id(ref) for ref, _ in call.seen}
         unproven = {id(ref) for ref in call.unproven}
         row = {
             "t": round(time.time(), 3),
@@ -32,7 +33,9 @@ class Tracer:
                     "spot": r.spot,
                     "type": r.type,
                     "id": self._hash("ref", f"{r.type}:{r.value}"),
-                    "slip": "none" if id(r) in unproven else "listed" if id(r) in listed else "own",
+                    "slip": next(
+                        (n for n, g in (("none", unproven), ("listed", listed), ("seen", seen)) if id(r) in g), "own"
+                    ),
                 }
                 for r in call.refs
             ],

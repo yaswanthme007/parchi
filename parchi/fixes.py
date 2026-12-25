@@ -10,6 +10,7 @@ TITLES = {
     "skipped_step": "Lets a required step be skipped",
     "repeat_use": "Accepts a one-time value twice",
     "too_many_failures": "Has no limit on wrong guesses",
+    "wrong_role": "Does not check the kind of account",
 }
 
 
@@ -51,6 +52,11 @@ def suggest(endpoint: str, kind: str, evidence: dict | None = None) -> dict:
             f"await Used.create({{ {spot}, userId: req.user.id }});"
         )
         advice = "Record each use, with a unique constraint in the database."
+    elif kind == "wrong_role":
+        role = (evidence.get("usual_roles") or ["staff"])[0]
+        python = f'if current_user.role != "{role}":\n    raise HTTPException(status_code=403)'
+        node = f'if (req.user.role !== "{role}") return res.sendStatus(403);'
+        advice = f"Check on the server that the account is a {role} account."
     else:
         python = "if attempts_in_last_10_minutes(current_user.id) >= 5:\n    raise HTTPException(status_code=429)"
         node = "if (await attemptsInLast10Minutes(req.user.id) >= 5) return res.sendStatus(429);"
