@@ -33,6 +33,8 @@ It covers the whole brief: OpenAPI ingestion, learned per-role sequences, object
 
 ![Architecture](docs/architecture.svg)
 
+The [design deck](docs/Parchi-deck.pdf) covers the same ground in ten slides.
+
 ## Results
 
 All numbers come from the scripts in [`bench/`](bench) and are saved in [`docs/results/`](docs/results).
