@@ -61,7 +61,7 @@ function App() {
       </header>
       {standalone ? <Console /> : path === "/console" ? <DemoConsole /> : path === "/results" ? <Results /> : <Demo key={path === "/town" ? "town" : "shop"} app={path === "/town" ? APPS.town : APPS.shop} openConsole={go("/console")} />}
       <footer>
-        <p>Nilgaon and its shop are made up. Every name, number and order here is invented.</p>
+        <p>Nilgaon and its shop are made up. Every name, number and order here is invented. Built by Team Xyrus for AICUXORA 2027.</p>
       </footer>
     </>
   );

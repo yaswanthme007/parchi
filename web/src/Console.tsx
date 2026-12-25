@@ -48,8 +48,8 @@ function Learned({ data }: { data: any }) {
     <>
       <p>From {data.trained_on.requests.toLocaleString()} normal requests by {data.trained_on.people} people. Nobody wrote these rules. They are saved as a plain file you can read and edit.</p>
       <Rules data={data}>
-        {data.custodians.map((r: string) => <li key={r}>The <b>{r.split("|")[0]}</b> role may use <code>{short(r.split("|")[1])}</code> on other people's data<span>it is their job</span></li>)}
-        {data.public.map((r: string) => <li key={r}><code>{short(r)}</code> is public<span>its replies never describe a person</span></li>)}
+        {data.custodians.map((r: string) => <li key={r}><p>{r.split("|")[0]} may use <code>{short(r.split("|")[1])}</code></p><span>On other people's data, because it is their job</span></li>)}
+        {data.public.map((r: string) => <li key={r}><p><code>{short(r)}</code> is public</p><span>Its replies never describe a person</span></li>)}
       </Rules>
       <h3>What each kind of user usually does next</h3>
       <div className="flows">
@@ -67,12 +67,12 @@ function Learned({ data }: { data: any }) {
           <p>These were nearly always true, but not quite. Either there are honest exceptions, or someone was already misusing the app. Order, role and single-use patterns are not enforced until you add them to the file.</p>
           <ul className="rules">
             {data.review.map((r: any, i: number) => (
-              <li key={i}>
+              <li key={i}><p>
                 {r.kind === "order" && <><code>{short(r.endpoint)}</code> after <code>{short(r.needs)}</code></>}
                 {r.kind === "role" && <>Only {r.roles.join(", ")} accounts use <code>{short(r.endpoint)}</code></>}
                 {r.kind === "once" && <>Each <code>{r.field.split(".")[1]}</code> on <code>{short(r.endpoint)}</code> used once</>}
                 {r.kind === "failures" && <>Someone made {r.worst} wrong tries in a row on <code>{short(r.endpoint)}</code></>}
-                <span>{r.kind === "failures" ? `limit kept at ${r.limit}` : `true ${(r.share * 100).toFixed(1)}% of the time, ${r.seen} cases`}</span>
+                </p><span>{r.kind === "failures" ? `limit kept at ${r.limit}` : `true ${(r.share * 100).toFixed(1)}% of the time, ${r.seen} cases`}</span>
               </li>
             ))}
           </ul>
@@ -170,15 +170,19 @@ export function Console({ access: given, demo = false }: { access?: Access; demo
   const delay = status.delay_ms.p50;
   return (
     <main className="page console">
-      <div className="console-head">
+      <div className="band console-head">
         <div>
           <h1>{summary.stopped ? `${summary.stopped} of ${summary.requests.toLocaleString()} requests stopped today` : `${summary.requests.toLocaleString()} ${summary.requests === 1 ? "request" : "requests"} today, none stopped`}</h1>
-          <p>{summary.records_protected} {summary.records_protected === 1 ? "record" : "records"} kept private. {summary.sessions_flagged} {summary.sessions_flagged === 1 ? "session" : "sessions"} flagged. {delay !== null && `The guard itself takes ${delay} ms per request.`}</p>
+          <dl className="stats">
+            <div><dt>Records kept private</dt><dd>{summary.records_protected}</dd></div>
+            <div><dt>Sessions flagged</dt><dd>{summary.sessions_flagged}</dd></div>
+            {delay !== null && <div><dt>Time per request</dt><dd>{delay} ms</dd></div>}
+          </dl>
         </div>
         <fieldset className="modes">
           <legend>Mode</legend>
           {MODES.map(([id, name, about]) => (
-            <label key={id}><input type="radio" name="mode" checked={status.mode === id} onChange={() => setMode(id)} /><span><strong>{name}</strong>{about}</span></label>
+            <label key={id} className={status.mode === id ? "chosen" : ""}><input type="radio" name="mode" checked={status.mode === id} onChange={() => setMode(id)} /><span><strong>{name}</strong>{about}</span></label>
           ))}
         </fieldset>
       </div>

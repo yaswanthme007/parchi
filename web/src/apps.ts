@@ -1,13 +1,16 @@
 import { send, type AppName, type Reply, type Room } from "./api";
+import type { IconName } from "./Icon";
 
 export type Line = { method: string; path: string; status: number | string; note: string; bad?: boolean };
 export type Outcome = { tone: "leak" | "stopped" | "fine"; title: string; text: string };
 export type Call = (method: string, path: string, body?: unknown) => Promise<Reply>;
 export type Kit = { call: Call; as: (username: string) => Promise<Call>; log: (line: Line) => void; mine: number[]; room: Room };
-export type Script = { name: string; about: string; honest?: boolean; run: (kit: Kit) => Promise<Outcome> };
+export type Script = { name: string; about: string; icon: IconName; honest?: boolean; run: (kit: Kit) => Promise<Outcome> };
 export type DemoApp = {
   name: AppName;
   title: string;
+  place: string;
+  icon: IconName;
   lead: string;
   thing: string; // what the ID points at
   host: string;
@@ -26,6 +29,7 @@ const pick = (list: string) => list[Math.floor(Math.random() * list.length)];
 
 const crowd: Script = {
   name: "Send 40 honest visitors",
+  icon: "crowd",
   about: "Always goes through the guard, to check it does not get in the way.",
   honest: true,
   async run({ log, room }) {
@@ -38,6 +42,7 @@ const crowd: Script = {
 
 const guessOtp: Script = {
   name: "Guess the OTP",
+  icon: "key",
   about: "Tries 40 codes in a row.",
   async run({ call, log }) {
     await call("POST", "/api/otp/request");
@@ -83,6 +88,8 @@ async function step({ call, log }: Kit, path: string, say: (data: any) => string
 
 const SHOP: DemoApp = {
   name: "shop",
+  place: "Shop",
+  icon: "shop",
   title: "Change one number in the link. See whose order opens.",
   lead: "You are Ravi, signed in to a small online shop.",
   thing: "order",
@@ -96,6 +103,7 @@ const SHOP: DemoApp = {
   scripts: [
     {
       name: "Copy 15 orders",
+      icon: "copy",
       about: "A script opens order after order, the way real leaks happen.",
       async run({ call, log, mine }) {
         let taken = 0;
@@ -113,6 +121,7 @@ const SHOP: DemoApp = {
     },
     {
       name: "Use a number from a public list",
+      icon: "megaphone",
       about: "“Just bought” on the home page mentions real order numbers.",
       async run({ call, log, mine }) {
         const list = await call("GET", "/api/recent");
@@ -127,6 +136,7 @@ const SHOP: DemoApp = {
     },
     {
       name: "Redirect a parcel",
+      icon: "truck",
       about: "Changes the address on order 1150, which belongs to someone else.",
       async run(kit) {
         const before = await saved(kit, 1150);
@@ -141,6 +151,7 @@ const SHOP: DemoApp = {
     },
     {
       name: "Skip the payment",
+      icon: "skip",
       about: "Calls the last step of checkout without paying.",
       async run(kit) {
         const { id, base } = await fillBasket(kit);
@@ -154,6 +165,7 @@ const SHOP: DemoApp = {
     },
     {
       name: "Reuse a coupon",
+      icon: "ticket",
       about: "Applies one ₹200 coupon four times.",
       async run(kit) {
         const { id, base } = await fillBasket(kit);
@@ -172,6 +184,7 @@ const SHOP: DemoApp = {
     },
     {
       name: "Give yourself a refund",
+      icon: "refund",
       about: "Calls an action that only support staff should have.",
       async run(kit) {
         const { id, base } = await fillBasket(kit);
@@ -188,6 +201,7 @@ const SHOP: DemoApp = {
     guessOtp,
     {
       name: "Buy something normally",
+      icon: "bag",
       about: "Basket, address, payment, confirmation.",
       honest: true,
       async run(kit) {
@@ -203,6 +217,7 @@ const SHOP: DemoApp = {
     },
     {
       name: "Let family follow a parcel",
+      icon: "family",
       about: "Kiran may look but not change, until Ravi stops sharing.",
       honest: true,
       async run(kit) {
@@ -243,6 +258,8 @@ async function startApplication({ call, log }: Kit) {
 
 const TOWN: DemoApp = {
   name: "town",
+  place: "Portal",
+  icon: "office",
   title: "The same guard on a different app: a town portal.",
   lead: "Nothing was changed in the guard. It read this app's own description and watched its own visitors. You are Ravi again.",
   thing: "record",
@@ -256,6 +273,7 @@ const TOWN: DemoApp = {
   scripts: [
     {
       name: "Copy 15 records",
+      icon: "copy",
       about: "A script opens record after record.",
       async run({ call, log, mine }) {
         let taken = 0;
@@ -273,6 +291,7 @@ const TOWN: DemoApp = {
     },
     {
       name: "Swap the PAN",
+      icon: "swap",
       about: "The ID is hidden in the request body, not in the link.",
       async run({ call, log }) {
         const own = await call("POST", "/api/tax/summary", { pan: RAVI_PAN });
@@ -286,6 +305,7 @@ const TOWN: DemoApp = {
     },
     {
       name: "Change an address",
+      icon: "pencil",
       about: "Edits record 150, which belongs to someone else.",
       async run({ call, log }) {
         const r = await call("PUT", "/api/records/150/address", { address: "1 Attacker Road" });
@@ -297,6 +317,7 @@ const TOWN: DemoApp = {
     },
     {
       name: "Skip the payment",
+      icon: "skip",
       about: "Calls the last step without paying the fee.",
       async run(kit) {
         const base = await startApplication(kit);

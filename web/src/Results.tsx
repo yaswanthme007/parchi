@@ -22,8 +22,27 @@ export function Results() {
   const readsSeen = (name: keyof typeof model) => reads.reduce((n, r) => n + model[name][r].flagged, 0);
   return (
     <main className="page results">
-      <h1>{stopped} of {sum("attacks")} attack sessions stopped. {sum("false_blocks")} of {sum("normal_requests").toLocaleString("en-IN")} honest requests blocked.</h1>
-      <p>Measured on simulated traffic for our two demo apps. The guard learned from {benchmark.people_learned_from} people and was tested on {benchmark.people_tested_on} others, who also did things nobody did during learning. Simulated people are tidier than real ones, so expect some false blocks in real life. That is what shadow mode is for.</p>
+      <div className="band results-head">
+        <div>
+          <h1>{stopped} of {sum("attacks")} attack sessions stopped. {sum("false_blocks")} of {sum("normal_requests").toLocaleString("en-IN")} honest requests blocked.</h1>
+          <p>Simulated traffic for our two demo apps. The guard learned from {benchmark.people_learned_from} people and was tested on {benchmark.people_tested_on} others, who also did things nobody did during learning.</p>
+          <p>Simulated people are tidier than real ones, so expect some false blocks in real life. That is what shadow mode is for.</p>
+        </div>
+        <figure className="tally">
+          <figcaption>Every attack session, one mark each <span><i className="stopped" />stopped <i />got through</span></figcaption>
+          {(["shop", "town"] as const).map((app) => (
+            <div key={app}>
+              <h2>{NAMES[app]}</h2>
+              {Object.entries(parchi(app).by_attack as Record<string, { attacks: number; succeeded: number }>).map(([name, r]) => (
+                <p key={name} aria-label={`${name}: ${r.attacks - r.succeeded} of ${r.attacks} stopped`}>
+                  <span>{name[0].toUpperCase() + name.slice(1)}</span>
+                  <span className="ticks" aria-hidden="true">{Array.from({ length: r.attacks }, (_, i) => <i key={i} className={i < r.attacks - r.succeeded ? "stopped" : ""} />)}</span>
+                </p>
+              ))}
+            </div>
+          ))}
+        </figure>
+      </div>
 
       {(["shop", "town"] as const).map((app) => (
         <section key={app}>
