@@ -38,7 +38,7 @@ function Sheet({ reply, asked, mine, guard, app }: { reply?: Reply; asked: strin
       <div className="sheet refused" role="status">
         <p className="big">{reply.data?.detail ?? "Something went wrong."}</p>
         {known && <p className="stamp" key={asked + Math.random()}>Not yours</p>}
-        {known && <p>Ravi was never given {app.thing} {asked}, and the reply held another person's details, so the guard kept it back. A number that does not exist gets this same message.</p>}
+        {known && <p>The app never gave Ravi {app.thing} {asked}. It belongs to someone else, or it does not exist. The guard answers both the same way, so a stranger cannot tell which numbers are real.</p>}
       </div>
     );
   }
