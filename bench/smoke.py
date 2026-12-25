@@ -30,9 +30,7 @@ def main(guard: str, console: str, token: str) -> None:
         found = [f["endpoint"] for f in http.get("/api/findings").json()]
         assert "GET /api/orders/{order_id}" in found
     assert httpx.get(f"{console}/api/events").status_code == 401
-    print(
-        "Own order opened, stranger's refused, unpaid order stopped. The console shows it and needs its token."
-    )
+    print("Own order opened, stranger's refused, unpaid order stopped. The console shows it and needs its token.")
 
 
 if __name__ == "__main__":
